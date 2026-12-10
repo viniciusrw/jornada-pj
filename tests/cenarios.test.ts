@@ -145,3 +145,27 @@ describe('Regras complementares', () => {
     expect(fmtDecimalHours(5400)).toBe('1,50');
   });
 });
+
+import { easter, holidayMap, DEFAULT_HOLIDAYS } from '../src/domain/holidays';
+describe('Feriados', () => {
+  const VH = [{ ...DEFAULT_SETTINGS, holidays: holidayMap(DEFAULT_HOLIDAYS, 2026, 2027) }];
+  it('Páscoa e Sexta-feira Santa', () => {
+    expect(easter(2026)).toBe('2026-04-05');
+    expect(easter(2027)).toBe('2027-03-28');
+    expect(VH[0].holidays['2026-04-03']).toBe('Sexta-feira Santa');
+    expect(VH[0].holidays['2026-11-20']).toMatch(/Consciência Negra/);
+  });
+  it('trabalho em feriado nacional (Natal, sexta) é todo adicional', () => {
+    const s: WorkSession = { id: 'n', kind: 'jornada', start: at('2026-12-25', '08:30'), end: at('2026-12-25', '18:00'), breaks: [{ id: 'l', kind: 'almoco', start: at('2026-12-25', '12:00'), end: at('2026-12-25', '13:30') }] };
+    const m = summarizeMonth('2026-12', [s], VH);
+    expect(m.regularSeconds).toBe(0); expect(m.additionalSeconds).toBe(8 * H);
+  });
+  it('feriado municipal cadastrado e pontos facultativos opcionais', () => {
+    const cfg = { national: true, optionalPoints: true, custom: [{ date: '2000-01-25', name: 'Aniversário de SP', recurring: true }] };
+    const h = holidayMap(cfg, 2027, 2027);
+    expect(h['2027-01-25']).toBe('Aniversário de SP');
+    expect(h['2027-02-09']).toMatch(/Carnaval/);
+    expect(h['2027-05-27']).toMatch(/Corpus Christi/);
+    expect(holidayMap(DEFAULT_HOLIDAYS, 2027, 2027)['2027-02-09']).toBeUndefined();
+  });
+});

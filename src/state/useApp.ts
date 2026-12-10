@@ -5,6 +5,7 @@ import type { AppData, AuthUser } from '../data/repo';
 import { DEFAULT_SETTINGS } from '../domain/types';
 import type { BreakKind, SettingsVersion } from '../domain/types';
 import { currentState, toSec } from '../domain/calc';
+import { DEFAULT_HOLIDAYS, holidayMap } from '../domain/holidays';
 
 const CACHE = 'jornada-pj-cache-v1';
 
@@ -17,7 +18,7 @@ export function useNow(intervalMs = 1000) {
 export function useApp() {
   const [user, setUser] = useState<AuthUser | null | undefined>(undefined);
   const [data, setData] = useState<AppData | null>(() => {
-    try { const c = localStorage.getItem(CACHE); return c ? { approvals: [], ...JSON.parse(c) } : null; } catch { return null; }
+    try { const c = localStorage.getItem(CACHE); return c ? { approvals: [], bankAdjustments: [], ...JSON.parse(c) } : null; } catch { return null; }
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -53,7 +54,12 @@ export function useApp() {
     return repo.subscribe(() => reload());
   }, [user, reload]);
 
-  const versions: SettingsVersion[] = useMemo(() => (data?.settings.length ? data.settings : [DEFAULT_SETTINGS]), [data]);
+  const versions: SettingsVersion[] = useMemo(() => {
+    const base = data?.settings.length ? data.settings : [DEFAULT_SETTINGS];
+    const y = new Date().getFullYear();
+    const holidays = holidayMap(data?.profile.holidayConfig ?? DEFAULT_HOLIDAYS, 2020, y + 2);
+    return base.map((v) => ({ ...v, holidays }));
+  }, [data]);
   const sessions = data?.sessions ?? [];
 
   const run = useCallback(async (fn: () => Promise<void>) => {

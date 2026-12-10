@@ -4,7 +4,9 @@ import type { SettingsVersion, WorkSession } from '../domain/types';
 import { validateNoOverlap, validateSession } from '../domain/calc';
 import { localDate, monthOf, addDays } from '../domain/time';
 import { RepoError, sha256Hex } from './repo';
-import type { AppData, ApprovalRequest, AuditEntry, AuthUser, BreakInsert, BreakPatch, MonthSnapshot, Profile, PublicApproval, Repo, SessionInsert, SessionPatch } from './repo';
+import { checkTimeline } from '../domain/bank';
+import type { BankAdjustment } from '../domain/bank';
+import type { AppData, ApprovalRequest, Closure, ClosureBank, AuditEntry, AuthUser, BreakInsert, BreakPatch, MonthSnapshot, Profile, PublicApproval, Repo, SessionInsert, SessionPatch } from './repo';
 
 interface LocalApproval extends ApprovalRequest { tokenHash: string; snapshot: MonthSnapshot }
 
@@ -13,7 +15,7 @@ const KEY = 'jornada-pj-local-v1';
 const TZ = 'America/Sao_Paulo';
 
 function empty(): Store {
-  return { sessions: [], settings: [], profile: { professionalName: '', clientName: '' }, closures: [], audit: [], deleted: [], approvalsFull: [] };
+  return { sessions: [], settings: [], profile: { professionalName: '', clientName: '' }, closures: [], audit: [], deleted: [], approvalsFull: [], bankAdjustments: [] };
 }
 
 export class LocalRepo implements Repo {
@@ -34,7 +36,8 @@ export class LocalRepo implements Repo {
   async load(): Promise<AppData> {
     const s = this.read();
     const approvals: ApprovalRequest[] = s.approvalsFull.map(({ tokenHash: _t, snapshot: _s, ...a }) => { void _t; void _s; return a; });
-    return { sessions: s.sessions, settings: s.settings, profile: s.profile, closures: s.closures, approvals };
+    const closures = s.closures.map((c) => ({ ...c, bank: c.bank ?? { paidPercent: 100, creditSeconds: 0, redeemSeconds: 0, creditRate: null } }));
+    return { sessions: s.sessions, settings: s.settings, profile: s.profile, closures, approvals, bankAdjustments: s.bankAdjustments };
   }
   subscribe(cb: () => void) {
     this.listeners.add(cb);
@@ -135,17 +138,25 @@ export class LocalRepo implements Repo {
     const st = this.read();
     if (st.settings.some((x) => x.effectiveFrom === v.effectiveFrom)) throw new RepoError('Já existe uma vigência nessa data.');
     if (st.closures.some((c) => c.status === 'fechado' && c.month >= v.effectiveFrom.slice(0, 7))) throw new RepoError('Há mês fechado a partir dessa vigência. Reabra-o ou escolha uma data posterior.');
-    const nv = { ...v, id: crypto.randomUUID() };
+    const { holidays: _h, ...rest } = v; void _h;
+    const nv = { ...rest, id: crypto.randomUUID() };
     st.settings.push(nv); st.settings.sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
     this.log(st, 'settings_versions', nv.id, 'nova_vigencia', null, nv, null);
     this.write(st);
   }
   async saveProfile(p: Profile) { const st = this.read(); st.profile = p; this.write(st); }
-  async closeMonth(month: string, snapshot: MonthSnapshot) {
+  private bankCheck(closures: Closure[], adj: BankAdjustment[]) {
+    const err = checkTimeline(closures.filter((c) => c.status === 'fechado').map((c) => ({ month: c.month, ...(c.bank ?? { creditSeconds: 0, redeemSeconds: 0, creditRate: null }) })), adj);
+    if (err) throw new RepoError(err);
+  }
+  async closeMonth(month: string, snapshot: MonthSnapshot, bank: ClosureBank) {
     const st = this.read();
+    if (!(bank.paidPercent >= 0 && bank.paidPercent <= 100)) throw new RepoError('O percentual pago deve estar entre 0% e 100%.');
     const old = st.closures.find((c) => c.month === month);
-    const c = { month, status: 'fechado' as const, snapshot, closedAt: Date.now(), reopenedAt: old?.reopenedAt ?? null, reopenReason: null };
-    st.closures = [...st.closures.filter((x) => x.month !== month), c];
+    const c: Closure = { month, status: 'fechado', snapshot, closedAt: Date.now(), reopenedAt: old?.reopenedAt ?? null, reopenReason: null, bank };
+    const next = [...st.closures.filter((x) => x.month !== month), c];
+    this.bankCheck(next, st.bankAdjustments);
+    st.closures = next;
     this.log(st, 'month_closures', month, 'fechamento', null, { month, status: 'fechado' }, null);
     this.write(st);
   }
@@ -154,12 +165,23 @@ export class LocalRepo implements Repo {
     const st = this.read();
     const c = st.closures.find((x) => x.month === month);
     if (!c) return;
+    this.bankCheck(st.closures.map((x) => (x.month === month ? { ...x, status: 'reaberto' as const } : x)), st.bankAdjustments);
     c.status = 'reaberto'; c.reopenedAt = Date.now(); c.reopenReason = reason;
     for (const a of st.approvalsFull) if (a.month === month && a.status === 'pendente') { a.status = 'cancelado'; a.decisionComment = 'Mês reaberto: ' + reason; }
     this.log(st, 'month_closures', month, 'reabertura', { status: 'fechado' }, { status: 'reaberto' }, reason);
     this.write(st);
   }
   async audit() { return this.read().audit; }
+  async addBankAdjustment(a: BankAdjustment) {
+    if (!a.reason.trim()) throw new RepoError('Informe o motivo do ajuste.');
+    if (!a.seconds) throw new RepoError('Informe a quantidade de horas.');
+    const st = this.read();
+    const next = [...st.bankAdjustments, { ...a, id: crypto.randomUUID() }].sort((x, y) => x.date.localeCompare(y.date));
+    this.bankCheck(st.closures, next);
+    st.bankAdjustments = next;
+    this.log(st, 'bank_adjustments', a.date, 'ajuste_banco', null, a, a.reason);
+    this.write(st);
+  }
 
   async createApproval(month: string, tokenHash: string, snapshot: MonthSnapshot, approverName: string, approverEmail: string) {
     const st = this.read();

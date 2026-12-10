@@ -42,7 +42,7 @@ export function classifyInterval(sessionId: string, a: number, b: number, versio
     const s = Math.max(a, dayStart), e = Math.min(b, dayEnd);
     if (e > s) {
       const cfg = settingsFor(date, versions);
-      const windows = (cfg.schedule[weekday(date)] || [])
+      const windows = (cfg.holidays?.[date] ? [] : cfg.schedule[weekday(date)] || [])
         .map((r) => [zonedToUtc(date, parseHHMM(r.start), tz), zonedToUtc(date, parseHHMM(r.end), tz)] as [number, number])
         .sort((x, y) => x[0] - y[0]);
       let cursor = s;

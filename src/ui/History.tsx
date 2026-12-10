@@ -44,8 +44,8 @@ export function History({ app }: { app: AppApi }) {
         {days.map((d) => {
           const info = dayInfo(d);
           return (
-            <button key={d} className={`cal-day ${d === selected ? 'sel' : ''} ${info?.pending ? 'pending' : ''} ${[0, 6].includes(weekday(d)) ? 'weekend' : ''}`} onClick={() => setSelected(d)}>
-              <span className="cal-num">{Number(d.slice(8))}</span>
+            <button key={d} title={app.versions[0].holidays?.[d]} className={`cal-day ${d === selected ? 'sel' : ''} ${info?.pending ? 'pending' : ''} ${[0, 6].includes(weekday(d)) || app.versions[0].holidays?.[d] ? 'weekend' : ''}`} onClick={() => setSelected(d)}>
+              <span className="cal-num">{Number(d.slice(8))}{app.versions[0].holidays?.[d] && <span className="hol"> F</span>}</span>
               {info && info.regularSeconds > 0 && <span className="cal-r">{fmtDuration(info.regularSeconds)}</span>}
               {info && info.additionalSeconds > 0 && <span className="cal-a">+{fmtDuration(info.additionalSeconds)}</span>}
               {info?.pending && <span className="cal-p">!</span>}
@@ -57,7 +57,7 @@ export function History({ app }: { app: AppApi }) {
 
       <section className="card">
         <div className="row-between">
-          <h3>{fmtDate(selected)}</h3>
+          <h3>{fmtDate(selected)}{app.versions[0].holidays?.[selected] && <span className="hol"> · {app.versions[0].holidays[selected]}</span>}</h3>
           {!closed && <div className="actions" style={{ marginTop: 0 }}><button onClick={() => setEditing('jornada')}>+ Jornada</button><button onClick={() => setEditing('adicional')}>+ Atividade adicional</button></div>}
         </div>
         {daySessions.length === 0 && <p className="muted">Sem registros.</p>}

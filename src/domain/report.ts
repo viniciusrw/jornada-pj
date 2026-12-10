@@ -1,6 +1,7 @@
 import type { Segment, SettingsVersion, WorkSession } from './types';
-import { classifySession, hourlyRateExact, isIncomplete, summarizeMonth } from './calc';
+import { classifySession, hourlyRateExact, isIncomplete, settingsFor, summarizeMonth } from './calc';
 import type { MonthSummary } from './calc';
+import type { BankResult } from './bank';
 import { localDate, localParts, pad, monthOf } from './time';
 import { fmtDecimalHours, fmtDuration, fmtMoney, fmtRate } from './format';
 
@@ -14,6 +15,7 @@ export interface ReportDayRow {
   additionalSeconds: number;
   breakSeconds: number;
   pending: boolean;
+  holiday?: string;
 }
 
 export interface AdditionalPeriod { date: string; start: number; end: number; seconds: number; sessionKind: string; note: string }
@@ -29,6 +31,8 @@ export interface MonthReport {
   additionalPeriods: AdditionalPeriod[];
   pending: WorkSession[];
   tz: string;
+  /** Divisão pagamento × banco de horas (definida no fechamento). */
+  bank?: BankResult;
 }
 
 const WD = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -51,7 +55,7 @@ export function hhmmRef(ms: number, refDate: string, tz: string): string {
   return d === refDate ? hhmm(ms, tz) : `${hhmm(ms, tz)} (${d.slice(8, 10)}/${d.slice(5, 7)})`;
 }
 
-export function buildReport(month: string, sessions: WorkSession[], versions: SettingsVersion[], profile: ReportProfile): MonthReport {
+export function buildReport(month: string, sessions: WorkSession[], versions: SettingsVersion[], profile: ReportProfile, bank?: BankResult): MonthReport {
   const summary = summarizeMonth(month, sessions, versions);
   const tz = versions[0].timezone;
   const byDay = new Map<string, ReportDayRow>();
@@ -59,7 +63,7 @@ export function buildReport(month: string, sessions: WorkSession[], versions: Se
     let r = byDay.get(date);
     if (!r) {
       const d = summary.days.find((x) => x.date === date);
-      r = { date, weekdayLabel: WD[new Date(date + 'T12:00:00Z').getUTCDay()], sessions: [], regularSeconds: d?.regularSeconds ?? 0, additionalSeconds: d?.additionalSeconds ?? 0, breakSeconds: d?.breakSeconds ?? 0, pending: d?.pending ?? false };
+      r = { date, weekdayLabel: WD[new Date(date + 'T12:00:00Z').getUTCDay()], sessions: [], regularSeconds: d?.regularSeconds ?? 0, additionalSeconds: d?.additionalSeconds ?? 0, breakSeconds: d?.breakSeconds ?? 0, pending: d?.pending ?? false, holiday: settingsFor(date, versions).holidays?.[date] };
       byDay.set(date, r);
     }
     return r;
@@ -86,6 +90,7 @@ export function buildReport(month: string, sessions: WorkSession[], versions: Se
     additionalPeriods,
     pending: summary.pendingSessions,
     tz,
+    bank,
   };
 }
 
@@ -109,14 +114,14 @@ export function reportToCsv(r: MonthReport): string {
   L.push(['Data', 'Dia', 'Tipo', 'Entrada', 'Saída', 'Almoço', 'Retorno', 'Outras pausas', 'Regular (h:mm)', 'Adicional (h:mm)', 'Adicional (h decimais)', 'Observações', 'Pendente']);
   for (const d of r.days) {
     if (!d.sessions.length) {
-      L.push([fmtDate(d.date), d.weekdayLabel, '(continuação)', '', '', '', '', '', fmtDuration(d.regularSeconds), fmtDuration(d.additionalSeconds), fmtDecimalHours(d.additionalSeconds), '', d.pending ? 'sim' : '']);
+      L.push([fmtDate(d.date), d.weekdayLabel + (d.holiday ? ` (feriado: ${d.holiday})` : ''), '(continuação)', '', '', '', '', '', fmtDuration(d.regularSeconds), fmtDuration(d.additionalSeconds), fmtDecimalHours(d.additionalSeconds), '', d.pending ? 'sim' : '']);
       continue;
     }
     d.sessions.forEach(({ session: s, pending }, i) => {
       const lunch = s.breaks.filter((b) => b.kind === 'almoco');
       const others = s.breaks.filter((b) => b.kind !== 'almoco');
       L.push([
-        fmtDate(d.date), d.weekdayLabel, s.kind === 'adicional' ? 'Atividade adicional' : 'Jornada',
+        fmtDate(d.date), d.weekdayLabel + (d.holiday ? ` (feriado: ${d.holiday})` : ''), s.kind === 'adicional' ? 'Atividade adicional' : 'Jornada',
         hhmmRef(s.start, d.date, tz), s.end ? hhmmRef(s.end, d.date, tz) : 'SEM ENCERRAMENTO',
         lunch.map((b) => hhmmRef(b.start, d.date, tz)).join(' / '),
         lunch.map((b) => (b.end ? hhmmRef(b.end, d.date, tz) : 'sem retorno')).join(' / '),
@@ -132,12 +137,33 @@ export function reportToCsv(r: MonthReport): string {
   for (const p of r.additionalPeriods) L.push([fmtDate(p.date), hhmm(p.start, tz), hhmm(p.end, tz), fmtDuration(p.seconds), fmtDecimalHours(p.seconds), p.note]);
   L.push([]);
   L.push(['Total de horas regulares', fmtDuration(r.summary.regularSeconds)]);
-  L.push(['Total de horas adicionais', fmtDuration(r.summary.additionalSeconds), fmtDecimalHours(r.summary.additionalSeconds) + ' h']);
-  L.push(['Valor dos adicionais', fmtMoney(r.summary.additionalCents)]);
+  L.push(['Total de horas adicionais apuradas', fmtDuration(r.summary.additionalSeconds), fmtDecimalHours(r.summary.additionalSeconds) + ' h']);
+  for (const [k, v] of bankLines(r)) L.push([k, v]);
+  L.push(['Valor dos adicionais pagos', fmtMoney(paidTotals(r).additionalCents)]);
   L.push(['Valor fixo mensal', fmtMoney(r.summary.fixedCents)]);
-  L.push(['Total previsto a receber', fmtMoney(r.summary.totalCents)]);
+  L.push(['Total previsto a receber', fmtMoney(paidTotals(r).totalCents)]);
   L.push(['Registros pendentes', r.pending.length]);
   return '﻿' + L.map((row) => row.map(csvCell).join(';')).join('\r\n') + '\r\n';
 }
 
 export function fmtDate(date: string): string { return `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`; }
+
+/** Valores efetivamente pagos (considerando banco de horas, se houver). */
+export function paidTotals(r: MonthReport): { additionalCents: number; totalCents: number } {
+  return r.bank ? { additionalCents: r.bank.additionalPaidCents, totalCents: r.bank.totalCents } : { additionalCents: r.summary.additionalCents, totalCents: r.summary.totalCents };
+}
+
+/** Linhas descritivas do banco de horas para relatório/CSV/PDF (vazio quando 100% pago e sem banco). */
+export function bankLines(r: MonthReport): Array<[string, string]> {
+  const b = r.bank;
+  if (!b || (b.paidPercent === 100 && b.redeemSeconds === 0 && b.balanceBefore === 0)) return [];
+  const pct = b.paidPercent.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + '%';
+  const out: Array<[string, string]> = [
+    ['Percentual pago no mês', pct],
+    ['Horas do mês pagas', `${fmtDuration(b.paidSeconds)} (${fmtDecimalHours(b.paidSeconds)} h) · ${fmtMoney(b.paidCents)}`],
+    ['Horas do mês para o banco', `${fmtDuration(b.creditSeconds)} (${fmtDecimalHours(b.creditSeconds)} h)`],
+  ];
+  if (b.redeemSeconds > 0) out.push(['Horas resgatadas do banco', `${fmtDuration(b.redeemSeconds)} · ${fmtMoney(b.redeemCents)} (${b.redeemPieces.map((p) => `${fmtDuration(p.seconds)} de ${p.origin.length === 7 ? monthLabel(p.origin) : fmtDate(p.origin)}`).join('; ')}, valor do mês de origem)`]);
+  out.push(['Saldo do banco de horas', `${fmtDuration(b.balanceBefore)} antes → ${fmtDuration(b.balanceAfter)} depois`]);
+  return out;
+}

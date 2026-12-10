@@ -1,4 +1,5 @@
 import type { MonthReport } from '../domain/report';
+import { bankLines, paidTotals } from '../domain/report';
 import { fmtDate, hhmm, hhmmRef } from '../domain/report';
 import { fmtDecimalHours, fmtDuration, fmtMoney, fmtRate } from '../domain/format';
 import { localDate } from '../domain/time';
@@ -30,7 +31,7 @@ export function ReportView({ report }: { report: MonthReport }) {
               const others = ss?.breaks.filter((b) => b.kind !== 'almoco') ?? [];
               return (
                 <tr key={d.date + i} className={x?.pending ? 'pending' : ''}>
-                  <td>{i === 0 ? `${fmtDate(d.date).slice(0, 5)} ${d.weekdayLabel.slice(0, 3)}` : ''}</td>
+                  <td>{i === 0 ? <>{fmtDate(d.date).slice(0, 5)} {d.weekdayLabel.slice(0, 3)}{d.holiday && <span className="hol" title={d.holiday}> · feriado</span>}</> : ''}</td>
                   <td>{ss ? (ss.kind === 'adicional' ? 'Adicional' : 'Jornada') : '(cont.)'}</td>
                   <td>{ss ? hhmmRef(ss.start, d.date, tz) : ''}</td>
                   <td>{ss ? (ss.end ? hhmmRef(ss.end, d.date, tz) : 'PENDENTE') : ''}</td>
@@ -58,10 +59,11 @@ export function ReportView({ report }: { report: MonthReport }) {
         <h3>Totais</h3>
         <table className="kv"><tbody>
           <tr><th>Horas regulares</th><td>{fmtDuration(s.regularSeconds)}</td></tr>
-          <tr><th>Horas adicionais</th><td>{fmtDuration(s.additionalSeconds)} ({fmtDecimalHours(s.additionalSeconds)} h decimais)</td></tr>
-          <tr><th>Valor dos adicionais</th><td>{fmtMoney(s.additionalCents)}</td></tr>
+          <tr><th>Horas adicionais apuradas</th><td>{fmtDuration(s.additionalSeconds)} ({fmtDecimalHours(s.additionalSeconds)} h decimais)</td></tr>
+          {bankLines(report).map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}
+          <tr><th>Valor dos adicionais {report.bank ? 'pagos' : ''}</th><td>{fmtMoney(paidTotals(report).additionalCents)}</td></tr>
           <tr><th>Valor fixo mensal</th><td>{fmtMoney(s.fixedCents)}</td></tr>
-          <tr className="total"><th>Total previsto a receber</th><td>{fmtMoney(s.totalCents)}</td></tr>
+          <tr className="total"><th>Total previsto a receber</th><td>{fmtMoney(paidTotals(report).totalCents)}</td></tr>
           <tr><th>Registros pendentes</th><td>{report.pending.length ? report.pending.map((p) => fmtDate(localDate(p.start, tz))).join(', ') : 'nenhum'}</td></tr>
         </tbody></table>
         <p className="muted small">Cálculo conforme parâmetros contratuais configurados no aplicativo; não constitui validação jurídica.</p>

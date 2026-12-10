@@ -1,7 +1,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { SettingsVersion, WorkSession } from '../domain/types';
 import { RepoError } from './repo';
-import type { AppData, ApprovalRequest, AuditEntry, AuthUser, BreakInsert, BreakPatch, Closure, MonthSnapshot, Profile, PublicApproval, Repo, SessionInsert, SessionPatch } from './repo';
+import type { BankAdjustment } from '../domain/bank';
+import type { AppData, ApprovalRequest, ClosureBank, AuditEntry, AuthUser, BreakInsert, BreakPatch, Closure, MonthSnapshot, Profile, PublicApproval, Repo, SessionInsert, SessionPatch } from './repo';
 
 const iso = (ms: number | null | undefined) => (ms == null ? null : new Date(ms).toISOString());
 const ms = (s: string | null) => (s == null ? null : Date.parse(s));
@@ -12,6 +13,7 @@ function friendly(err: { message?: string; code?: string; details?: string } | n
   if (m.includes('work_sessions_one_open')) throw new RepoError('Já existe uma jornada ou atividade em aberto (talvez iniciada em outro dispositivo).');
   if (m.includes('breaks_no_overlap')) throw new RepoError('A pausa se sobrepõe a outra pausa.');
   if (m.includes('month_closures_check')) throw new RepoError('Informe o motivo da reabertura.');
+  if (m.includes('banco de horas ficaria negativo')) throw new RepoError(m);
   if (m.includes('Failed to fetch') || m.includes('NetworkError')) throw new RepoError('Sem conexão. Verifique a internet e tente de novo.');
   throw new RepoError(m);
 }
@@ -44,14 +46,18 @@ export class SupabaseRepo implements Repo {
   async signOut() { await this.sb.auth.signOut(); }
 
   async load(): Promise<AppData> {
-    const [sess, brk, set, prof, clo, apr] = await Promise.all([
+    const [sess, brk, set, prof, clo, apr, adj] = await Promise.all([
       this.sb.from('work_sessions').select('*').is('deleted_at', null).order('started_at'),
       this.sb.from('breaks').select('*').is('deleted_at', null).order('started_at'),
       this.sb.from('settings_versions').select('*').order('effective_from'),
       this.sb.from('profiles').select('*').maybeSingle(),
       this.sb.from('month_closures').select('*'),
       this.sb.from('approval_requests').select('id,month,status,approver_name,approver_email,sent_at,decided_at,decider_name,decision_comment').order('sent_at', { ascending: false }),
+      this.sb.from('bank_adjustments').select('*').order('adj_date'),
     ]);
+    const bankAdjustments: BankAdjustment[] = adj.error ? [] : (adj.data || []).map((r) => ({
+      id: r.id, date: r.adj_date, seconds: r.seconds, reason: r.reason, rate: r.rate_num ? { num: r.rate_num, den: r.rate_den } : null,
+    }));
     for (const r of [sess, brk, set, prof, clo]) if (r.error) friendly(r.error);
     // aprovação é opcional (migração 002): sem a tabela, o restante do app continua funcionando
     const approvals: ApprovalRequest[] = apr.error ? [] : (apr.data || []).map((r) => ({
@@ -75,17 +81,23 @@ export class SupabaseRepo implements Repo {
       professionalName: prof.data?.professional_name ?? '', clientName: prof.data?.client_name ?? '',
       approverName: prof.data?.approver_name ?? '', approverEmail: prof.data?.approver_email ?? '', ccEmails: prof.data?.cc_emails ?? '',
       emailSubject: prof.data?.email_subject ?? '', emailBody: prof.data?.email_body ?? '',
+      defaultPaidPercent: prof.data?.default_paid_percent == null ? 100 : Number(prof.data.default_paid_percent),
+      holidayConfig: prof.data?.holiday_config ?? undefined,
     };
     const closures: Closure[] = (clo.data || []).map((r) => ({
       month: r.month, status: r.status, snapshot: r.snapshot as MonthSnapshot | null,
       closedAt: ms(r.closed_at), reopenedAt: ms(r.reopened_at), reopenReason: r.reopen_reason,
+      bank: {
+        paidPercent: r.paid_percent == null ? 100 : Number(r.paid_percent), creditSeconds: r.credit_seconds ?? 0, redeemSeconds: r.redeem_seconds ?? 0,
+        creditRate: r.credit_rate_num ? { num: r.credit_rate_num, den: r.credit_rate_den } : null,
+      },
     }));
-    return { sessions, settings, profile, closures, approvals };
+    return { sessions, settings, profile, closures, approvals, bankAdjustments };
   }
 
   subscribe(onChange: () => void) {
     const ch = this.sb.channel('sync-' + Math.random().toString(36).slice(2));
-    for (const table of ['work_sessions', 'breaks', 'settings_versions', 'month_closures', 'profiles', 'approval_requests']) {
+    for (const table of ['work_sessions', 'breaks', 'settings_versions', 'month_closures', 'profiles', 'approval_requests', 'bank_adjustments']) {
       ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => onChange());
     }
     ch.subscribe();
@@ -154,17 +166,33 @@ export class SupabaseRepo implements Repo {
       approver_name: p.approverName ?? '', approver_email: p.approverEmail ?? '', cc_emails: p.ccEmails ?? '',
       email_subject: p.emailSubject ?? '', email_body: p.emailBody ?? '',
     });
+    if (p.defaultPaidPercent !== undefined) row.default_paid_percent = p.defaultPaidPercent;
+    if (p.holidayConfig !== undefined) row.holiday_config = p.holidayConfig;
     let { error } = await this.sb.from('profiles').upsert(row);
-    if (error && /approver_|cc_emails|email_(subject|body)/.test(error.message)) {
+    if (error && /approver_|cc_emails|email_(subject|body)|default_paid_percent|holiday_config/.test(error.message)) {
       // banco ainda sem a migração 002: salva só nome e cliente
       ({ error } = await this.sb.from('profiles').upsert({ user_id: user?.id, professional_name: p.professionalName, client_name: p.clientName }));
-      if (!error && p.approverEmail) throw new RepoError('Perfil salvo, mas os dados de aprovação exigem rodar a migração 002_aprovacao.sql no Supabase.');
+      if (!error) throw new RepoError('Perfil salvo, mas aprovação e banco de horas exigem rodar as migrações 002 e 003 no Supabase.');
     }
     if (error) friendly(error);
   }
-  async closeMonth(month: string, snapshot: MonthSnapshot) {
+  async closeMonth(month: string, snapshot: MonthSnapshot, bank: ClosureBank) {
     const user = await this.currentUser();
-    const { error } = await this.sb.from('month_closures').upsert({ user_id: user?.id, month, status: 'fechado', snapshot, reopen_reason: null });
+    const row: Record<string, unknown> = { user_id: user?.id, month, status: 'fechado', snapshot, reopen_reason: null };
+    const usesBank = bank.paidPercent !== 100 || bank.redeemSeconds > 0 || bank.creditSeconds > 0;
+    if (usesBank || bank.creditRate) Object.assign(row, {
+      paid_percent: bank.paidPercent, credit_seconds: bank.creditSeconds, redeem_seconds: bank.redeemSeconds,
+      credit_rate_num: bank.creditRate?.num ?? null, credit_rate_den: bank.creditRate?.den ?? null,
+    });
+    let { error } = await this.sb.from('month_closures').upsert(row);
+    if (error && /paid_percent|credit_|redeem_/.test(error.message)) {
+      if (usesBank) throw new RepoError('Para usar o banco de horas, rode a migração 003_banco_horas.sql no Supabase.');
+      ({ error } = await this.sb.from('month_closures').upsert({ user_id: user?.id, month, status: 'fechado', snapshot, reopen_reason: null }));
+    }
+    if (error) friendly(error);
+  }
+  async addBankAdjustment(a: BankAdjustment) {
+    const { error } = await this.sb.from('bank_adjustments').insert({ adj_date: a.date, seconds: a.seconds, reason: a.reason, rate_num: a.rate?.num ?? null, rate_den: a.rate?.den ?? null });
     if (error) friendly(error);
   }
   async reopenMonth(month: string, reason: string) {

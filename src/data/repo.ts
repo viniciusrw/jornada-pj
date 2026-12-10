@@ -1,4 +1,6 @@
 import type { BreakKind, SessionKind, SettingsVersion, WorkSession } from '../domain/types';
+import type { BankAdjustment, BankResult, Rate } from '../domain/bank';
+import type { HolidayConfig } from '../domain/holidays';
 
 export interface Profile {
   professionalName: string;
@@ -8,6 +10,8 @@ export interface Profile {
   ccEmails?: string;
   emailSubject?: string;
   emailBody?: string;
+  defaultPaidPercent?: number;
+  holidayConfig?: HolidayConfig;
 }
 
 export type ApprovalStatus = 'pendente' | 'aprovado' | 'ajuste_solicitado' | 'cancelado';
@@ -42,8 +46,12 @@ export interface MonthSnapshot {
   settings: SettingsVersion[];
   profile: Profile;
   totals: { regularSeconds: number; additionalSeconds: number; additionalCents: number; fixedCents: number; totalCents: number };
+  /** Resultado do banco de horas no fechamento (ausente em fechamentos antigos = 100% pago). */
+  bank?: BankResult;
   createdAt: number;
 }
+
+export interface ClosureBank { paidPercent: number; creditSeconds: number; redeemSeconds: number; creditRate: Rate | null }
 
 export interface Closure {
   month: string;
@@ -52,6 +60,7 @@ export interface Closure {
   closedAt: number | null;
   reopenedAt: number | null;
   reopenReason: string | null;
+  bank: ClosureBank;
 }
 
 export interface AuditEntry {
@@ -71,6 +80,7 @@ export interface AppData {
   profile: Profile;
   closures: Closure[];
   approvals: ApprovalRequest[];
+  bankAdjustments: BankAdjustment[];
 }
 
 export interface SessionInsert { id: string; kind: SessionKind; start: number; end: number | null; note?: string; isManual: boolean; reason: string | null }
@@ -99,7 +109,8 @@ export interface Repo {
   updateBreak(id: string, patch: BreakPatch, reason: string | null): Promise<void>;
   addSettings(v: SettingsVersion): Promise<void>;
   saveProfile(p: Profile): Promise<void>;
-  closeMonth(month: string, snapshot: MonthSnapshot): Promise<void>;
+  closeMonth(month: string, snapshot: MonthSnapshot, bank: ClosureBank): Promise<void>;
+  addBankAdjustment(a: BankAdjustment): Promise<void>;
   reopenMonth(month: string, reason: string): Promise<void>;
   audit(): Promise<AuditEntry[]>;
 

@@ -8,6 +8,8 @@ export interface SettingsVersion {
   timezone: string;               // America/Sao_Paulo
   /** índice 0 = domingo ... 6 = sábado */
   schedule: TimeRange[][];
+  /** Feriados (data → nome) em que não há faixa regular: todo trabalho é adicional. Anexado pelo app. */
+  holidays?: Record<string, string>;
 }
 
 export type BreakKind = 'almoco' | 'outra';

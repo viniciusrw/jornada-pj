@@ -25,7 +25,7 @@ describe('Relatório mensal', () => {
     expect(csv.startsWith('﻿')).toBe(true);
     expect(csv).toContain('"Chamado #123; deploy"');
     expect(csv).toContain('Total previsto a receber;R$');
-    expect(csv).toMatch(/Valor dos adicionais;R\$\s142,86/);
+    expect(csv).toMatch(/Valor dos adicionais pagos;R\$\s142,86/);
     expect(csv).toContain('SEM ENCERRAMENTO');
     expect(csv).toContain('Registros pendentes;1');
   });
@@ -39,7 +39,7 @@ describe('E-mail de aprovação', () => {
     expect(body).toContain('Olá, Gestora.');
     expect(body).toContain('Dezembro de 2026');
     expect(body).toMatch(/Total previsto: R\$\s16\.142,86/);
-    expect(body).toContain('Horas adicionais: 1h30 (1,50 h)');
+    expect(body).toContain('Horas adicionais apuradas: 1h30 (1,50 h)');
     expect(body).toContain('https://x/#/aprovar/abc');
   });
   it('monta mailto com cópia', () => {

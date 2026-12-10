@@ -9,6 +9,13 @@ import { fmtDate } from '../domain/report';
 import type { SettingsVersion, TimeRange } from '../domain/types';
 import { AuditDialog } from './History';
 import { DEFAULT_BODY, DEFAULT_SUBJECT } from './email';
+import { lotsBefore, rateAt, sumLots } from '../domain/bank';
+import { fmtDuration as fmtDur } from '../domain/format';
+import { monthLabel } from '../domain/report';
+import { closedBankMonths } from '../state/bank';
+import { parseDuration } from './util';
+import { DEFAULT_HOLIDAYS, holidaysOfYear } from '../domain/holidays';
+import type { HolidayConfig } from '../domain/holidays';
 
 const WD = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
@@ -18,10 +25,42 @@ export function Settings({ app }: { app: AppApi }) {
   const today = localDate(now, tz);
   const current = settingsFor(today, app.versions);
   const [profile, setProfile] = useState(app.data?.profile ?? { professionalName: '', clientName: '' });
-  const [draft, setDraft] = useState<SettingsVersion>(() => ({ ...current, id: undefined, effectiveFrom: today, schedule: current.schedule.map((d) => d.map((r) => ({ ...r }))) }));
+  const [draft, setDraft] = useState<SettingsVersion>(() => ({ ...current, holidays: undefined, id: undefined, effectiveFrom: today, schedule: current.schedule.map((d) => d.map((r) => ({ ...r }))) }));
   const [fee, setFee] = useState((current.monthlyFeeCents / 100).toFixed(2).replace('.', ','));
   const [msg, setMsg] = useState<string | null>(null);
   const [showAudit, setShowAudit] = useState(false);
+  const [adjDate, setAdjDate] = useState(today);
+  const [adjHours, setAdjHours] = useState('');
+  const [adjSign, setAdjSign] = useState<1 | -1>(1);
+  const [adjReason, setAdjReason] = useState('');
+  const closedBank = closedBankMonths(app.data);
+  const adjustments = app.data?.bankAdjustments ?? [];
+  const lots = lotsBefore(closedBank, adjustments, app.versions);
+  const balance = sumLots(lots);
+  const movements = [
+    ...closedBank.flatMap((c) => [
+      ...(c.creditSeconds ? [{ key: c.month + '-99', label: `Crédito do fechamento de ${monthLabel(c.month)}`, seconds: c.creditSeconds }] : []),
+      ...(c.redeemSeconds ? [{ key: c.month + '-98', label: `Resgate pago em ${monthLabel(c.month)}`, seconds: -c.redeemSeconds }] : []),
+    ]),
+    ...adjustments.map((a) => ({ key: a.date, label: `Ajuste manual em ${fmtDate(a.date)}: ${a.reason}`, seconds: a.seconds })),
+  ].sort((a, b) => b.key.localeCompare(a.key));
+
+  const hcfg: HolidayConfig = profile.holidayConfig ?? DEFAULT_HOLIDAYS;
+  const [holYear, setHolYear] = useState(Number(today.slice(0, 4)));
+  const [newHol, setNewHol] = useState({ date: today, name: '', recurring: true });
+  async function saveHolidays(cfg: HolidayConfig) {
+    const p = { ...profile, holidayConfig: cfg, approverName: profile.approverName ?? '' };
+    setProfile(p);
+    await app.actions.run(() => repo.saveProfile(p));
+  }
+
+  async function addAdjustment() {
+    const secs = parseDuration(adjHours);
+    if (!secs || secs <= 0) { setMsg('Informe as horas do ajuste (ex.: 2:30).'); return; }
+    if (!adjReason.trim()) { setMsg('Informe o motivo do ajuste.'); return; }
+    const ok = await app.actions.run(() => repo.addBankAdjustment({ date: adjDate, seconds: adjSign * secs, reason: adjReason.trim(), rate: adjSign > 0 ? rateAt(adjDate, app.versions) : null }));
+    if (ok) { setAdjHours(''); setAdjReason(''); setMsg('Ajuste registrado.'); }
+  }
 
   const setRange = (d: number, i: number, p: Partial<TimeRange>) => setDraft((x) => ({ ...x, schedule: x.schedule.map((day, di) => (di === d ? day.map((r, ri) => (ri === i ? { ...r, ...p } : r)) : day)) }));
 
@@ -41,6 +80,48 @@ export function Settings({ app }: { app: AppApi }) {
         <label>Nome do profissional<input value={profile.professionalName} onChange={(e) => setProfile({ ...profile, professionalName: e.target.value })} /></label>
         <label>Cliente<input value={profile.clientName} onChange={(e) => setProfile({ ...profile, clientName: e.target.value })} /></label>
         <button onClick={() => app.actions.run(() => repo.saveProfile(profile))}>Salvar perfil</button>
+      </section>
+
+      <section className="card">
+        <h3>Feriados</h3>
+        <p className="muted small">Em feriados não há faixa regular: o dia é abonado e qualquer trabalho conta como adicional. Meses já fechados não mudam.</p>
+        <label className="check"><input type="checkbox" checked={hcfg.national} onChange={(e) => saveHolidays({ ...hcfg, national: e.target.checked })} /> Feriados nacionais</label>
+        <label className="check"><input type="checkbox" checked={hcfg.optionalPoints} onChange={(e) => saveHolidays({ ...hcfg, optionalPoints: e.target.checked })} /> Pontos facultativos (Carnaval e Corpus Christi)</label>
+        <h4>Feriados municipais / estaduais / outros</h4>
+        {hcfg.custom.length === 0 && <p className="muted small">Nenhum cadastrado.</p>}
+        <ul className="small">{hcfg.custom.map((h, i) => (
+          <li key={i}>{h.recurring ? `${h.date.slice(8, 10)}/${h.date.slice(5, 7)} (todo ano)` : fmtDate(h.date)} · {h.name}
+            <button className="link" onClick={() => confirm(`Remover o feriado “${h.name}”?`) && saveHolidays({ ...hcfg, custom: hcfg.custom.filter((_, j) => j !== i) })}>remover</button></li>
+        ))}</ul>
+        <div className="row">
+          <label>Data<input type="date" value={newHol.date} onChange={(e) => setNewHol({ ...newHol, date: e.target.value })} /></label>
+          <label>Nome<input placeholder="Ex.: Aniversário da cidade" value={newHol.name} onChange={(e) => setNewHol({ ...newHol, name: e.target.value })} /></label>
+        </div>
+        <label className="check"><input type="checkbox" checked={newHol.recurring} onChange={(e) => setNewHol({ ...newHol, recurring: e.target.checked })} /> Repete todo ano na mesma data</label>
+        <button onClick={() => { if (!newHol.name.trim() || !newHol.date) { setMsg('Informe data e nome do feriado.'); return; } saveHolidays({ ...hcfg, custom: [...hcfg.custom, { ...newHol, name: newHol.name.trim() }] }); setNewHol({ ...newHol, name: '' }); }}>Adicionar feriado</button>
+        <details><summary className="small">Ver feriados de
+          <select value={holYear} onChange={(e) => setHolYear(Number(e.target.value))} onClick={(e) => e.stopPropagation()}>{[holYear - 1, holYear, holYear + 1].map((y) => <option key={y}>{y}</option>)}</select></summary>
+          <ul className="small">{[...holidaysOfYear(holYear, hcfg)].sort(([a], [b]) => a.localeCompare(b)).map(([d, n]) => <li key={d}>{fmtDate(d)} · {n}</li>)}</ul>
+        </details>
+      </section>
+
+      <section className="card">
+        <h3>Banco de horas</h3>
+        <p>Saldo atual: <strong>{fmtDur(balance)}</strong></p>
+        {lots.length > 0 && <p className="muted small">Composição (mais antigas são resgatadas primeiro): {lots.map((l) => `${fmtDur(l.seconds)} de ${l.origin.length === 7 ? monthLabel(l.origin) : fmtDate(l.origin)}`).join(' · ')}</p>}
+        <label>Percentual padrão pago no fechamento (%)<input inputMode="decimal" value={profile.defaultPaidPercent ?? 100} onChange={(e) => setProfile({ ...profile, defaultPaidPercent: Number(e.target.value.replace(',', '.')) || 0 })} /></label>
+        <button onClick={() => app.actions.run(() => repo.saveProfile({ ...profile, approverName: profile.approverName ?? '' }))}>Salvar percentual padrão</button>
+        <h4>Extrato</h4>
+        {movements.length === 0 ? <p className="muted small">Sem movimentações.</p> : <ul className="small">{movements.map((m, i) => <li key={i}>{m.seconds > 0 ? '+' : '−'}{fmtDur(Math.abs(m.seconds))} · {m.label}</li>)}</ul>}
+        <h4>Ajuste manual</h4>
+        <div className="row">
+          <label>Data<input type="date" value={adjDate} onChange={(e) => setAdjDate(e.target.value)} /></label>
+          <label>Tipo<select value={adjSign} onChange={(e) => setAdjSign(Number(e.target.value) as 1 | -1)}><option value={1}>Crédito (+)</option><option value={-1}>Débito (−)</option></select></label>
+          <label>Horas (h:mm)<input placeholder="2:30" value={adjHours} onChange={(e) => setAdjHours(e.target.value)} /></label>
+        </div>
+        <label className="highlight">Motivo (obrigatório)<input value={adjReason} onChange={(e) => setAdjReason(e.target.value)} /></label>
+        <button onClick={addAdjustment}>Registrar ajuste</button>
+        <p className="muted small">Ajustes não podem ser editados: para corrigir, registre outro de sinal contrário. Créditos manuais usam o valor da hora vigente na data.</p>
       </section>
 
       <section className="card">

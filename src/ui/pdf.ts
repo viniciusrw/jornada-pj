@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { MonthReport } from '../domain/report';
-import { fmtDate, hhmm, hhmmRef } from '../domain/report';
+import { bankLines, fmtDate, hhmm, hhmmRef, paidTotals } from '../domain/report';
 import { fmtDecimalHours, fmtDuration, fmtMoney, fmtRate } from '../domain/format';
 import { localDate } from '../domain/time';
 
@@ -34,7 +34,7 @@ export function reportToPdf(r: MonthReport, extra?: { approvalLine?: string }): 
       const lunch = ss?.breaks.filter((b) => b.kind === 'almoco') ?? [];
       const others = ss?.breaks.filter((b) => b.kind !== 'almoco') ?? [];
       rows.push([
-        i === 0 ? `${fmtDate(d.date).slice(0, 5)} ${d.weekdayLabel.slice(0, 3)}` : '',
+        i === 0 ? `${fmtDate(d.date).slice(0, 5)} ${d.weekdayLabel.slice(0, 3)}${d.holiday ? ' (feriado)' : ''}` : '',
         ss ? (ss.kind === 'adicional' ? 'Adicional' : 'Jornada') : '(cont.)',
         ss ? hhmmRef(ss.start, d.date, tz) : '',
         ss ? (ss.end ? hhmmRef(ss.end, d.date, tz) : 'PENDENTE') : '',
@@ -64,13 +64,14 @@ export function reportToPdf(r: MonthReport, extra?: { approvalLine?: string }): 
     startY: y() + 2, theme: 'plain', styles: { fontSize: 9.5, cellPadding: 1 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 60 } },
     body: [
       ['Horas regulares', fmtDuration(s.regularSeconds)],
-      ['Horas adicionais', `${fmtDuration(s.additionalSeconds)} (${fmtDecimalHours(s.additionalSeconds)} h decimais)`],
-      ['Valor dos adicionais', fmtMoney(s.additionalCents)],
+      ['Horas adicionais apuradas', `${fmtDuration(s.additionalSeconds)} (${fmtDecimalHours(s.additionalSeconds)} h decimais)`],
+      ...bankLines(r),
+      ['Valor dos adicionais pagos', fmtMoney(paidTotals(r).additionalCents)],
       ['Valor fixo mensal', fmtMoney(s.fixedCents)],
-      ['Total previsto a receber', fmtMoney(s.totalCents)],
+      ['Total previsto a receber', fmtMoney(paidTotals(r).totalCents)],
       ['Registros pendentes', r.pending.length ? r.pending.map((p) => fmtDate(localDate(p.start, tz))).join(', ') : 'nenhum'],
     ],
-    didParseCell: (h) => { if (h.row.index === 4) h.cell.styles.fontStyle = 'bold'; },
+    didParseCell: (h) => { if (String(h.row.raw && (h.row.raw as string[])[0]) === 'Total previsto a receber') h.cell.styles.fontStyle = 'bold'; },
   });
   doc.setFontSize(7.5); doc.setTextColor(100);
   const foot = ['Cálculo conforme parâmetros contratuais configurados no aplicativo; não constitui validação jurídica.'];

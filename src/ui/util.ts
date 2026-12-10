@@ -28,3 +28,14 @@ export function download(filename: string, content: string, type: string) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+/** "2:30", "2h30", "2,5" ou "2.5" → segundos; null se inválido. */
+export function parseDuration(v: string): number | null {
+  const t = v.trim().toLowerCase().replace(/\s/g, '');
+  if (!t) return 0;
+  let m = t.match(/^(-?)(\d+)(?:[:h](\d{1,2}))?m?$/);
+  if (m) { const s = Number(m[2]) * 3600 + Number(m[3] || 0) * 60; return m[1] ? -s : s; }
+  m = t.match(/^(-?\d+(?:[.,]\d+)?)$/);
+  if (m) return Math.round(Number(m[1].replace(',', '.')) * 3600);
+  return null;
+}

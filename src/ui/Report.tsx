@@ -2,11 +2,15 @@ import { useMemo, useState } from 'react';
 import type { AppApi } from '../state/useApp';
 import { useNow } from '../state/useApp';
 import { buildReport, fmtDate, hhmm, reportToCsv } from '../domain/report';
+import { applyBank, lotsBefore, sumLots, validateChoice } from '../domain/bank';
+import { classifySession, isIncomplete } from '../domain/calc';
+import { fmtDecimalHours, fmtDuration, fmtMoney } from '../domain/format';
+import { closedBankMonths } from '../state/bank';
 import { localDate, monthOf } from '../domain/time';
 import { repo } from '../data';
 import { newToken, sha256Hex } from '../data/repo';
 import type { ApprovalRequest, MonthSnapshot } from '../data/repo';
-import { currentMonth, download, shiftMonth } from './util';
+import { currentMonth, download, parseDuration, shiftMonth } from './util';
 import { ReportView } from './ReportView';
 import { DEFAULT_BODY, DEFAULT_SUBJECT, fillTemplate, mailtoUrl } from './email';
 
@@ -33,23 +37,44 @@ export function Report({ app }: { app: AppApi }) {
   const pending = approvals.find((a) => a.status === 'pendente');
   const approved = approvals.find((a) => a.status === 'aprovado');
 
+  const [pctText, setPctText] = useState<string | null>(null);
+  const [redeemText, setRedeemText] = useState('');
+  const [checked, setChecked] = useState(false);
+  const defaultPct = profile.defaultPaidPercent ?? 100;
+  const paidPercent = pctText == null ? defaultPct : Number(pctText.replace(',', '.'));
+  const redeemSeconds = parseDuration(redeemText);
+  const lots = useMemo(() => lotsBefore(closedBankMonths(app.data, month), app.data?.bankAdjustments ?? [], app.versions, month), [app.data, app.versions, month]);
+  const available = sumLots(lots);
+  const choiceError = redeemSeconds == null ? 'Horas resgatadas inválidas (use 2:30 ou 2,5).' : validateChoice({ paidPercent, redeemSeconds }, available);
+
   const report = useMemo(() => {
     if (closed && closure?.snapshot) {
       const s = closure.snapshot;
-      return buildReport(month, s.sessions, s.settings, s.profile);
+      return buildReport(month, s.sessions, s.settings, s.profile, s.bank);
     }
-    return buildReport(month, app.sessions, app.versions, profile);
-  }, [closed, closure, month, app.sessions, app.versions, profile]);
+    const base = buildReport(month, app.sessions, app.versions, profile);
+    if (choiceError) return base;
+    const segs = app.sessions.filter((x) => !isIncomplete(x)).flatMap((x) => classifySession(x, app.versions));
+    const bank = applyBank(base.summary, segs, app.versions, { paidPercent, redeemSeconds: redeemSeconds ?? 0 }, lots);
+    return { ...base, bank };
+  }, [closed, closure, month, app.sessions, app.versions, profile, paidPercent, redeemSeconds, lots, choiceError]);
 
   async function closeMonth() {
+    if (choiceError || !report.bank) { alert(choiceError ?? 'Verifique os dados do fechamento.'); return; }
+    if (!checked) { alert('Confirme que conferiu o total de horas adicionais.'); return; }
     if (report.pending.length && !confirm(`Há ${report.pending.length} registro(s) pendente(s). Fechar mesmo assim?`)) return;
     const sessions = app.sessions.filter((s) => monthOf(localDate(s.start, tz)) === month || monthOf(localDate(s.end ?? s.start, tz)) === month);
     const snapshot: MonthSnapshot = {
       month, sessions, settings: app.versions, profile: { professionalName: profile.professionalName, clientName: profile.clientName },
       totals: { regularSeconds: report.summary.regularSeconds, additionalSeconds: report.summary.additionalSeconds, additionalCents: report.summary.additionalCents, fixedCents: report.summary.fixedCents, totalCents: report.summary.totalCents },
+      bank: report.bank,
       createdAt: Date.now(),
     };
-    await app.actions.run(() => repo.closeMonth(month, snapshot));
+    snapshot.totals.totalCents = report.bank.totalCents;
+    const b = report.bank;
+    if (await app.actions.run(() => repo.closeMonth(month, snapshot, { paidPercent: b.paidPercent, creditSeconds: b.creditSeconds, redeemSeconds: b.redeemSeconds, creditRate: b.creditRate }))) {
+      setChecked(false); setRedeemText(''); setPctText(null);
+    }
   }
   async function reopen() {
     const msg = approved ? 'Este mês já foi APROVADO. Reabrir exigirá novo envio e nova aprovação.\n\nMotivo da reabertura (obrigatório):' : 'Motivo da reabertura do mês (obrigatório):';
@@ -93,8 +118,30 @@ export function Report({ app }: { app: AppApi }) {
         <button onClick={exportPdf}>Exportar PDF</button>
         <button onClick={() => download(`jornada-${month}.csv`, reportToCsv(report), 'text/csv;charset=utf-8')}>Exportar CSV</button>
         <button onClick={() => window.print()}>Imprimir</button>
-        {closure?.status === 'fechado' ? <button className="danger" onClick={reopen}>Reabrir mês</button> : <button className="primary" onClick={closeMonth}>Fechar mês</button>}
+        {closure?.status === 'fechado' && <button className="danger" onClick={reopen}>Reabrir mês</button>}
       </div>
+
+      {closure?.status !== 'fechado' && (
+        <section className="card no-print closing">
+          <h3>Fechamento do mês</h3>
+          <p>Horas adicionais apuradas: <strong>{fmtDuration(report.summary.additionalSeconds)}</strong> ({fmtDecimalHours(report.summary.additionalSeconds)} h) · valor integral {fmtMoney(report.summary.additionalCents)}</p>
+          <div className="row">
+            <label>Percentual pago neste mês (%)<input inputMode="decimal" value={pctText ?? String(defaultPct)} onChange={(e) => setPctText(e.target.value)} /></label>
+            <label>Resgatar do banco (h:mm) · saldo {fmtDuration(available)}<input placeholder="0:00" value={redeemText} onChange={(e) => setRedeemText(e.target.value)} disabled={available === 0} /></label>
+          </div>
+          {choiceError ? <p className="error">{choiceError}</p> : report.bank && (
+            <p className="small">
+              Pagas no mês: <strong>{fmtDuration(report.bank.paidSeconds)}</strong> ({fmtMoney(report.bank.paidCents)})
+              {report.bank.redeemSeconds > 0 && <> + resgatadas <strong>{fmtDuration(report.bank.redeemSeconds)}</strong> ({fmtMoney(report.bank.redeemCents)}, valor de origem)</>}
+              {' · '}Para o banco: <strong>{fmtDuration(report.bank.creditSeconds)}</strong>
+              {' · '}Saldo: {fmtDuration(report.bank.balanceBefore)} → <strong>{fmtDuration(report.bank.balanceAfter)}</strong>
+              <br />Total previsto: <strong>{fmtMoney(report.bank.totalCents)}</strong>
+            </p>
+          )}
+          <label className="check"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} /> Conferi o total de {fmtDuration(report.summary.additionalSeconds)} de horas adicionais</label>
+          <button className="primary" disabled={!!choiceError || !checked} onClick={closeMonth}>Fechar mês</button>
+        </section>
+      )}
 
       <section className="card no-print approval">
         <h3>Aprovação</h3>

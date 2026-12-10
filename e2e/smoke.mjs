@@ -12,6 +12,11 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? 'Correção de teste' : undefined));
 const step = (m) => console.log('✓', m);
+async function closeMonth(pg, pct) {
+  if (pct != null) await pg.getByLabel('Percentual pago neste mês (%)').fill(String(pct));
+  await pg.getByLabel(/Conferi o total de/).check();
+  await pg.locator('section.closing').getByRole('button', { name: 'Fechar mês' }).click();
+}
 
 await page.clock.install({ time: new Date('2026-12-07T11:30:00Z') }); // seg 08:30 em São Paulo
 await page.goto(URL);
@@ -46,7 +51,7 @@ if (!stats2.find((s) => s.startsWith('Total previsto')).includes('16.142,86')) t
 step('cenário 1h30 adicional → R$ 16.142,86');
 
 // inclusão manual exige motivo
-await page.getByRole('button', { name: /Histórico/ }).click();
+await page.locator('nav.tabs').getByRole('button', { name: /Histórico/ }).click();
 await page.locator('.cal-day', { hasText: /^5/ }).first().click(); // sábado 05/12
 await page.getByRole('button', { name: '+ Jornada' }).click();
 await page.getByRole('button', { name: 'remover' }).click();
@@ -82,24 +87,42 @@ await page.locator('.modal').waitFor({ state: 'detached' });
 await page.getByText('19:00–21:00 adicional (2h00)').waitFor();
 await page.getByText('08:30–12:00 regular (3h30)').waitFor(); step('jornada + adicional no mesmo dia');
 
+// feriados: Natal nacional e feriado municipal cadastrado
+const natal = page.locator('.cal-day', { hasText: /^25/ }).first();
+if (!(await natal.innerText()).includes('F')) throw new Error('Natal sem marcação');
+await page.locator('nav.tabs').getByRole('button', { name: /Ajustes/ }).click();
+await page.getByLabel('Nome', { exact: true }).fill('Aniversário da cidade');
+await page.locator('section', { hasText: 'Feriados municipais' }).getByLabel('Data').first().fill('2026-12-04');
+await page.getByRole('button', { name: 'Adicionar feriado' }).click();
+await page.getByText('04/12 (todo ano) · Aniversário da cidade').waitFor();
+await page.locator('nav.tabs').getByRole('button', { name: /Histórico/ }).click();
+await page.locator('.cal-day', { hasText: /^4/ }).first().click();
+await page.getByText('· Aniversário da cidade').waitFor(); step('feriado nacional marcado e municipal cadastrado');
+
 // relatório, fechamento e reabertura
-await page.getByRole('button', { name: /Relatório/ }).click();
+await page.locator('nav.tabs').getByRole('button', { name: /Relatório/ }).click();
 await page.getByText('Total previsto a receber').waitFor();
 const total = await page.locator('tr.total td').innerText();
 if (!total.includes('16.619,05')) throw new Error('total relatório: ' + total); // 6h30 adicionais
 const rowsTxt = await page.locator('.grid-table').first().innerText();
 if (!/01\/12 ter\s+Jornada/.test(rowsTxt) || !/Adicional\s+19:00/.test(rowsTxt)) throw new Error('linhas do dia 01: ' + rowsTxt);
 step('relatório: dia 01 com jornada e adicional; 6h30 adicionais → R$ 16.619,05');
-await page.getByRole('button', { name: 'Fechar mês' }).click();
-await page.getByText('Mês fechado em').waitFor(); step('mês fechado');
-await page.getByRole('button', { name: /Histórico/ }).click();
+await page.getByLabel('Percentual pago neste mês (%)').fill('50');
+await page.getByText('Para o banco: 3h15').waitFor();
+await closeMonth(page);
+await page.getByText('Mês fechado em').waitFor();
+const tot50 = await page.locator('tr.total td').innerText();
+if (!tot50.includes('16.309,52')) throw new Error('total 50%: ' + tot50);
+step('mês fechado com 50% pago: 3h15 pagas, 3h15 para o banco, total R$ 16.309,52');
+await page.locator('nav.tabs').getByRole('button', { name: /Histórico/ }).click();
 if (await page.getByRole('button', { name: '+ Jornada' }).count()) throw new Error('mês fechado permite inclusão');
 step('mês fechado bloqueia edição');
-await page.getByRole('button', { name: /Relatório/ }).click();
+await page.locator('nav.tabs').getByRole('button', { name: /Relatório/ }).click();
 await page.getByRole('button', { name: 'Reabrir mês' }).click();
 await page.getByText('Mês reaberto').waitFor(); step('mês reaberto com motivo');
 
-await page.getByRole('button', { name: /Ajustes/ }).click();
+await page.locator('nav.tabs').getByRole('button', { name: /Ajustes/ }).click();
+await page.getByText('Saldo atual: 0h00').waitFor(); step('mês reaberto não conta no saldo do banco');
 await page.getByRole('button', { name: 'Histórico de alterações' }).click();
 await page.getByText('Reabertura do mês').waitFor();
 await page.getByText('Motivo: Esqueci de registrar').waitFor(); step('histórico de alterações registrado');
@@ -109,15 +132,19 @@ await page.getByRole('button', { name: 'Fechar' }).click();
 await page.getByLabel('Nome do aprovador').fill('Gestora Ana');
 await page.getByLabel('E-mail do aprovador').fill('ana@cliente.com');
 await page.getByRole('button', { name: 'Salvar aprovação' }).click();
-await page.getByRole('button', { name: /Relatório/ }).click();
+await page.locator('nav.tabs').getByRole('button', { name: /Relatório/ }).click();
 const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar PDF' }).click()]);
 if (!dl.suggestedFilename().endsWith('.pdf')) throw new Error('pdf'); if (process.env.PDF_OUT) await dl.saveAs(process.env.PDF_OUT); step('PDF gerado: ' + dl.suggestedFilename());
-await page.getByRole('button', { name: 'Fechar mês' }).click();
+await closeMonth(page, 50);
+await page.locator('nav.tabs').getByRole('button', { name: /Ajustes/ }).click();
+await page.getByText('Saldo atual: 3h15').waitFor(); step('saldo do banco 3h15 após fechamento');
+await page.locator('nav.tabs').getByRole('button', { name: /Relatório/ }).click();
 await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
 await page.getByText('Pedido de aprovação criado').waitFor();
 const link = await page.getByLabel('Link de aprovação').inputValue();
 const mailto = await page.getByRole('link', { name: 'Abrir e-mail' }).getAttribute('href');
 if (!mailto.startsWith('mailto:ana@cliente.com?') || !decodeURIComponent(mailto).includes(link)) throw new Error('mailto: ' + mailto);
+if (!decodeURIComponent(mailto).includes('Percentual pago: 50%') || !decodeURIComponent(mailto).includes('Horas para o banco: 3h15')) throw new Error('e-mail sem banco: ' + decodeURIComponent(mailto));
 step('pedido criado; e-mail preenchido com o link');
 await page.getByRole('button', { name: 'Concluir' }).click();
 await page.getByText('Aguardando aprovação').waitFor();
@@ -133,9 +160,9 @@ await ap.getByLabel(/Comentário/).fill('Incluir o chamado do sábado');
 await ap.getByRole('button', { name: 'Solicitar ajuste' }).click();
 await ap.getByText(/Ajuste solicitado por/).waitFor(); step('aprovador solicitou ajuste pelo link');
 await page.reload();
-await page.getByRole('button', { name: /Relatório/ }).click();
+await page.locator('nav.tabs').getByRole('button', { name: /Relatório/ }).click();
 await page.getByText(/Mês reaberto: Ajuste solicitado por Gestora Ana/).waitFor(); step('ajuste reabriu o mês');
-await page.getByRole('button', { name: 'Fechar mês' }).click();
+await closeMonth(page, 100);
 await page.getByRole('button', { name: 'Enviar para aprovação' }).click();
 const link2 = await page.getByLabel('Link de aprovação').inputValue();
 await page.getByRole('button', { name: 'Concluir' }).click();
@@ -145,8 +172,20 @@ await ap.goto(link2); await ap.reload();
 await ap.getByRole('button', { name: 'Aprovar' }).click();
 await ap.getByText(/Aprovado por/).waitFor(); step('aprovado pelo novo link');
 await page.reload();
-await page.getByRole('button', { name: /Relatório/ }).click();
+await page.locator('nav.tabs').getByRole('button', { name: /Relatório/ }).click();
 await page.locator('strong.ap-aprovado').waitFor(); step('relatório mostra Aprovado');
+await page.locator('nav.tabs').getByRole('button', { name: /Ajustes/ }).click();
+await page.getByLabel('Tipo').selectOption('-1');
+await page.getByLabel('Horas (h:mm)').fill('1:00');
+await page.getByLabel('Motivo (obrigatório)').fill('folga');
+await page.getByRole('button', { name: 'Registrar ajuste' }).click();
+await page.getByText(/ficaria negativo/).waitFor(); step('débito acima do saldo bloqueado');
+await page.locator('.banner').click();
+await page.getByLabel('Tipo').selectOption('1');
+await page.getByLabel('Horas (h:mm)').fill('1:30');
+await page.getByLabel('Motivo (obrigatório)').fill('Saldo anterior ao app');
+await page.getByRole('button', { name: 'Registrar ajuste' }).click();
+await page.getByText('Saldo atual: 1h30').waitFor(); step('ajuste manual de crédito registrado no extrato');
 await page.screenshot({ path: process.env.SHOT || '/tmp/ajustes.png', fullPage: true });
 await ap.screenshot({ path: '/tmp/aprovacao.png', fullPage: false });
 

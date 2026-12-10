@@ -1,0 +1,161 @@
+// Banco de horas: divisão das horas adicionais do mês entre pagamento e saldo.
+// Cada hora creditada guarda o valor da hora do mês de origem; resgates consomem as mais antigas primeiro (PEPS).
+import type { MonthSummary } from './calc';
+import { additionalValue, roundHalfUp, settingsFor } from './calc';
+import type { Segment, SettingsVersion } from './types';
+
+/** Fração exata em centavos por segundo, serializável (strings). */
+export interface Rate { num: string; den: string }
+
+export interface BankChoice {
+  paidPercent: number;     // 0–100 das horas adicionais do mês pagas no próprio mês
+  redeemSeconds: number;   // segundos resgatados do saldo e pagos neste mês
+}
+
+/** Dados de um mês fechado relevantes ao banco. */
+export interface ClosedBankMonth { month: string; creditSeconds: number; redeemSeconds: number; creditRate: Rate | null }
+export interface BankAdjustment { id?: string; date: string; seconds: number; reason: string; rate?: Rate | null }
+
+export interface Lot { origin: string; seconds: number; rate: Rate }
+
+export interface RedeemPiece { origin: string; seconds: number; cents: number }
+
+export interface BankResult {
+  additionalSeconds: number;
+  paidPercent: number;
+  paidSeconds: number;
+  creditSeconds: number;
+  creditRate: Rate | null;
+  redeemSeconds: number;
+  redeemPieces: RedeemPiece[];
+  balanceBefore: number;
+  balanceAfter: number;
+  paidCents: number;
+  redeemCents: number;
+  additionalPaidCents: number;
+  fullAdditionalCents: number;
+  totalCents: number;
+}
+
+export const FULL: BankChoice = { paidPercent: 100, redeemSeconds: 0 };
+
+const big = (r: Rate) => ({ n: BigInt(r.num), d: BigInt(r.den) });
+function gcd(a: bigint, b: bigint): bigint { a = a < 0n ? -a : a; while (b) [a, b] = [b, a % b]; return a; }
+function norm(n: bigint, d: bigint): Rate { const g = gcd(n, d) || 1n; return { num: String(n / g), den: String(d / g) }; }
+
+/** Valor (centavos/segundo) da hora adicional vigente numa data. */
+export function rateAt(date: string, versions: SettingsVersion[]): Rate {
+  const c = settingsFor(date, versions);
+  return norm(BigInt(c.monthlyFeeCents) * 1000n, BigInt(Math.round(c.divisorHours * 1000)) * 3600n);
+}
+
+type Ev = { key: string; kind: 'lot'; lot: Lot } | { key: string; kind: 'take'; seconds: number };
+
+function events(closed: ClosedBankMonth[], adjustments: BankAdjustment[], versions: SettingsVersion[]): Ev[] {
+  const ev: Ev[] = [];
+  for (const c of closed) {
+    if (c.redeemSeconds > 0) ev.push({ key: `${c.month}-98`, kind: 'take', seconds: c.redeemSeconds });
+    if (c.creditSeconds > 0) ev.push({ key: `${c.month}-99`, kind: 'lot', lot: { origin: c.month, seconds: c.creditSeconds, rate: c.creditRate ?? rateAt(`${c.month}-01`, versions) } });
+  }
+  for (const a of adjustments) {
+    if (a.seconds > 0) ev.push({ key: a.date, kind: 'lot', lot: { origin: a.date, seconds: a.seconds, rate: a.rate ?? rateAt(a.date, versions) } });
+    else if (a.seconds < 0) ev.push({ key: a.date, kind: 'take', seconds: -a.seconds });
+  }
+  return ev.sort((x, y) => x.key.localeCompare(y.key));
+}
+
+function take(lots: Lot[], seconds: number): RedeemPiece[] {
+  const pieces: RedeemPiece[] = [];
+  let left = seconds;
+  while (left > 0 && lots.length) {
+    const l = lots[0];
+    const s = Math.min(l.seconds, left);
+    const { n, d } = big(l.rate);
+    pieces.push({ origin: l.origin, seconds: s, cents: roundHalfUp(n * BigInt(s), d) });
+    l.seconds -= s; left -= s;
+    if (l.seconds === 0) lots.shift();
+  }
+  return pieces;
+}
+
+/** Lotes remanescentes antes do mês (ou após todos os eventos, se month omitido). */
+export function lotsBefore(closed: ClosedBankMonth[], adjustments: BankAdjustment[], versions: SettingsVersion[], month?: string): Lot[] {
+  const lots: Lot[] = [];
+  for (const e of events(closed, adjustments, versions)) {
+    if (month && e.key >= `${month}-01`) break;
+    if (e.kind === 'lot') lots.push({ ...e.lot });
+    else take(lots, e.seconds);
+  }
+  return lots;
+}
+
+export const sumLots = (lots: Lot[]) => lots.reduce((s, l) => s + l.seconds, 0);
+
+export function balanceBefore(month: string, closed: ClosedBankMonth[], adjustments: BankAdjustment[], versions: SettingsVersion[]): number {
+  return sumLots(lotsBefore(closed, adjustments, versions, month));
+}
+export function currentBalance(closed: ClosedBankMonth[], adjustments: BankAdjustment[], versions: SettingsVersion[]): number {
+  return sumLots(lotsBefore(closed, adjustments, versions));
+}
+
+export function validateChoice(choice: BankChoice, balance: number): string | null {
+  if (!(choice.paidPercent >= 0 && choice.paidPercent <= 100)) return 'O percentual pago deve estar entre 0% e 100%.';
+  if (!Number.isInteger(choice.redeemSeconds) || choice.redeemSeconds < 0) return 'Horas resgatadas inválidas.';
+  if (choice.redeemSeconds > Math.max(0, balance)) return 'O resgate é maior que o saldo disponível no banco de horas.';
+  return null;
+}
+
+/**
+ * Aplica percentual pago e resgate ao mês. Aritmética exata; arredonda só os totais exibidos.
+ * - Horas do mês pagas: proporcionais ao valor exato das horas adicionais do mês.
+ * - Horas creditadas: guardam o valor médio por segundo das horas adicionais do mês (valor de origem).
+ * - Resgate: consome os lotes mais antigos, cada um pelo seu valor de origem.
+ */
+export function applyBank(summary: MonthSummary, segments: Segment[], versions: SettingsVersion[], choice: BankChoice, lots: Lot[]): BankResult {
+  const A = summary.additionalSeconds;
+  const pctMilli = BigInt(Math.round(choice.paidPercent * 1000));
+  const paidSeconds = Number((2n * BigInt(A) * pctMilli + 100_000n) / 200_000n);
+  const creditSeconds = A - paidSeconds;
+  const full = additionalValue(segments.filter((s) => s.date.startsWith(summary.month)), versions).exact;
+  let pNum = 0n, pDen = 1n;
+  let creditRate: Rate | null = null;
+  if (A > 0) {
+    pNum = full.num * BigInt(paidSeconds); pDen = full.den * BigInt(A);
+    creditRate = norm(full.num, full.den * BigInt(A));
+  }
+  const before = sumLots(lots);
+  const pieces = take(lots.map((l) => ({ ...l })), Math.min(choice.redeemSeconds, before));
+  // soma exata do resgate
+  let rNum = 0n, rDen = 1n;
+  const pool = lots.map((l) => ({ ...l }));
+  let left = Math.min(choice.redeemSeconds, before);
+  while (left > 0 && pool.length) {
+    const l = pool[0]; const s = Math.min(l.seconds, left); const { n, d } = big(l.rate);
+    rNum = rNum * d + n * BigInt(s) * rDen; rDen = rDen * d;
+    const g = gcd(rNum, rDen); if (g > 1n) { rNum /= g; rDen /= g; }
+    l.seconds -= s; left -= s; if (!l.seconds) pool.shift();
+  }
+  const additionalPaidCents = roundHalfUp(pNum * rDen + rNum * pDen, pDen * rDen);
+  return {
+    additionalSeconds: A, paidPercent: choice.paidPercent, paidSeconds, creditSeconds, creditRate,
+    redeemSeconds: choice.redeemSeconds, redeemPieces: pieces,
+    balanceBefore: before, balanceAfter: before + creditSeconds - choice.redeemSeconds,
+    paidCents: roundHalfUp(pNum, pDen), redeemCents: roundHalfUp(rNum, rDen),
+    additionalPaidCents, fullAdditionalCents: summary.additionalCents,
+    totalCents: summary.fixedCents + additionalPaidCents,
+  };
+}
+
+/** Mesma regra do banco de dados: o saldo nunca fica negativo em nenhum ponto da linha do tempo. */
+export function checkTimeline(closed: ClosedBankMonth[], adjustments: BankAdjustment[]): string | null {
+  const ev: Array<[string, number]> = [];
+  for (const c of closed) {
+    if (c.redeemSeconds > 0) ev.push([`${c.month}-98`, -c.redeemSeconds]);
+    if (c.creditSeconds > 0) ev.push([`${c.month}-99`, c.creditSeconds]);
+  }
+  for (const a of adjustments) ev.push([a.date, a.seconds]);
+  ev.sort((x, y) => x[0].localeCompare(y[0]) || y[1] - x[1]);
+  let b = 0;
+  for (const [k, d] of ev) { b += d; if (b < 0) return `Saldo do banco de horas ficaria negativo (em ${k.slice(0, 7)}). Ajuste os resgates.`; }
+  return null;
+}

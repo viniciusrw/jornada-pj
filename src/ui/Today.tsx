@@ -6,6 +6,8 @@ import { addDays, localDate, zonedToUtc } from '../domain/time';
 import { fmtDecimalHours, fmtDuration, fmtMoney, fmtRate } from '../domain/format';
 import { hhmm, hhmmRef } from '../domain/report';
 import { currentMonth } from './util';
+import { lotsBefore, sumLots } from '../domain/bank';
+import { closedBankMonths } from '../state/bank';
 
 const STATE_LABEL = { sem_registro: 'Sem registro hoje', trabalhando: 'Trabalhando', em_pausa: 'Em pausa', encerrada: 'Jornada encerrada' } as const;
 
@@ -59,6 +61,7 @@ export function Today({ app }: { app: AppApi }) {
           {st.state === 'em_pausa' && <button className="primary big" disabled={busy} onClick={() => act(actions.endBreak)}>{st.openBreak?.kind === 'almoco' ? 'Retornar do almoço' : 'Retornar da pausa'}</button>}
           {st.session && <button className="danger big" disabled={busy} onClick={() => act(() => actions.endSession(note))}>{st.session.kind === 'adicional' ? 'Encerrar atividade adicional' : 'Encerrar jornada'}</button>}
         </div>
+        {versions[0].holidays?.[today] && <p className="info">Hoje é feriado ({versions[0].holidays[today]}): todo o tempo trabalhado conta como adicional.</p>}
         {pendingOld.length > 0 && <p className="warn">⚠ {pendingOld.length} registro(s) incompleto(s) em outros dias. Corrija em Histórico.</p>}
       </section>
 
@@ -69,7 +72,8 @@ export function Today({ app }: { app: AppApi }) {
         <Stat label="Adicionais no mês" value={fmtDuration(summary.additionalSeconds)} sub={`${fmtDecimalHours(summary.additionalSeconds)} h decimais`} accent />
         <Stat label="Valor adicionais no mês" value={fmtMoney(summary.additionalCents)} accent />
         <Stat label="Valor fixo mensal" value={fmtMoney(summary.fixedCents)} />
-        <Stat label="Total previsto" value={fmtMoney(summary.totalCents)} big />
+        <Stat label="Saldo banco de horas" value={fmtDuration(sumLots(lotsBefore(closedBankMonths(app.data), app.data?.bankAdjustments ?? [], versions)))} />
+        <Stat label="Total previsto (100% pago)" value={fmtMoney(summary.totalCents)} big />
       </section>
       <p className="muted small">Hora adicional: {fmtMoney(cfg.monthlyFeeCents)} ÷ {cfg.divisorHours} = {fmtRate(hourlyRateExact(cfg))} (precisão total no cálculo). Valores incluem a sessão em andamento.</p>
 

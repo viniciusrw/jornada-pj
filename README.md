@@ -17,7 +17,8 @@ Funciona no PC e no celular, com uma única conta e dados sincronizados (Supabas
 * Jornadas que atravessam a meia-noite são divididas por dia (e por mês), cada trecho com a regra do seu dia.
 * Registros sem encerramento ficam **pendentes**: são sinalizados e não entram nos totais até serem corrigidos.
 * Parâmetros têm vigência por data; o fechamento do mês grava cópia dos registros e parâmetros.
-* Feriados não recebem tratamento especial.
+* Feriados nacionais (fixos + Sexta-feira Santa) são abonados: não têm faixa regular, e qualquer trabalho neles é adicional.
+  Pontos facultativos (Carnaval, Corpus Christi) são opcionais; feriados municipais/estaduais são cadastrados em Ajustes.
 
 Estas regras são parâmetros do aplicativo e não constituem validação jurídica.
 
@@ -45,7 +46,7 @@ Proteções no banco (valem mesmo com PC e celular abertos ao mesmo tempo):
 ## Configuração (uma vez)
 
 1. Crie um projeto no [Supabase](https://supabase.com) (região São Paulo).
-2. No **SQL Editor**, cole e execute `supabase/migrations/001_init.sql` e depois `002_aprovacao.sql` (podem ser executados de novo sem problemas).
+2. No **SQL Editor**, cole e execute `supabase/migrations/001_init.sql` depois `002_aprovacao.sql` e `003_banco_horas.sql` (podem ser executados de novo sem problemas).
 3. Em **Authentication → Sign In / Providers → Email**, mantenha o e-mail habilitado. Se quiser pular a confirmação
    por e-mail no primeiro acesso, desative "Confirm email"; depois de criar sua conta, desative também
    "Allow new users to sign up" para que ninguém mais crie conta.
@@ -63,6 +64,16 @@ O período é o mês do calendário (dia 1 ao último dia).
    (com comentário). O ajuste reabre o mês automaticamente com o comentário como motivo.
 4. Após corrigir, feche e envie de novo: o link anterior deixa de aceitar respostas. Tudo fica no histórico
    (envio, aprovação, ajuste, cancelamento, reabertura).
+
+## Banco de horas
+
+* No fechamento, você confere o total de horas adicionais e define o **percentual pago no mês** (padrão em Ajustes).
+  O restante vai para o banco. Ex.: 10h com 50% → 5h pagas, 5h para o banco.
+* Cada hora creditada guarda o **valor da hora do mês de origem**; resgates (em fechamentos futuros) consomem
+  primeiro as horas mais antigas.
+* Ajustes manuais (crédito/débito) exigem motivo e não podem ser editados. O banco de dados impede saldo negativo
+  em qualquer ponto da linha do tempo (inclusive ao reabrir um mês cujo saldo já foi resgatado).
+* Meses reabertos não contam no saldo até serem fechados de novo.
 
 ## Rodar localmente
 
