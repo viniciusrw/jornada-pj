@@ -1,0 +1,86 @@
+# Jornada PJ
+
+Aplicativo web (PWA) para registrar a jornada de um profissional PJ e calcular horas adicionais.
+Funciona no PC e no celular, com uma única conta e dados sincronizados (Supabase).
+
+## Regras de cálculo (parâmetros contratuais)
+
+* Valor fixo mensal: R$ 16.000,00, sempre pago integralmente, sem descontos automáticos.
+* Hora adicional = valor mensal ÷ divisor nominal (168h). As 168h são **só divisor**, não meta.
+* Faixas regulares: seg–sex, 08h30–12h e 13h30–18h (fuso America/Sao_Paulo).
+* Cada segundo trabalhado é classificado uma única vez: dentro de uma faixa regular = regular; fora = adicional
+  (antes das 08h30, entre 12h e 13h30 se houve trabalho, depois das 18h, fins de semana).
+  Sessões abertas com "Iniciar atividade adicional" seguem a mesma classificação por horário.
+* Pausas registradas (almoço e outras) não são trabalho. Não há compensação entre adicionais e ausências.
+* Valor dos adicionais = segundos adicionais ÷ 3600 × (valor ÷ divisor), em aritmética exata;
+  arredondamento (meio para cima) só no valor final em centavos. Ex.: 1h30 → R$ 142,86; total R$ 16.142,86.
+* Jornadas que atravessam a meia-noite são divididas por dia (e por mês), cada trecho com a regra do seu dia.
+* Registros sem encerramento ficam **pendentes**: são sinalizados e não entram nos totais até serem corrigidos.
+* Parâmetros têm vigência por data; o fechamento do mês grava cópia dos registros e parâmetros.
+* Feriados não recebem tratamento especial.
+
+Estas regras são parâmetros do aplicativo e não constituem validação jurídica.
+
+## Estrutura
+
+```
+src/domain/        motor de cálculo puro (classificação, valores, relatório, CSV)
+src/data/          acesso a dados: Supabase (produção) ou localStorage (modo local, sem .env)
+src/state/         estado da aplicação e ações (iniciar, pausar, retornar, encerrar)
+src/ui/            telas: Hoje, Histórico (calendário + correções), Relatório, Ajustes
+supabase/migrations/001_init.sql   esquema, travas, histórico e regras de acesso (RLS)
+tests/             testes do motor (inclui os 10 cenários obrigatórios)
+supabase/tests/    testes do banco (Postgres local)
+e2e/smoke.mjs      teste de interface com relógio simulado
+```
+
+Proteções no banco (valem mesmo com PC e celular abertos ao mesmo tempo):
+* restrição de exclusão (`EXCLUDE USING gist`) impede sessões e pausas sobrepostas;
+* índice único impede duas jornadas abertas;
+* IDs gerados no cliente evitam duplicidade em reenvios;
+* gatilhos exigem motivo para correções/inclusões manuais e gravam valores anteriores, novos e data no `audit_log`;
+* mês fechado bloqueia alterações até ser reaberto (com motivo, registrado no histórico);
+* RLS: cada conta só lê e grava os próprios dados.
+
+## Configuração (uma vez)
+
+1. Crie um projeto no [Supabase](https://supabase.com) (região São Paulo).
+2. No **SQL Editor**, cole e execute `supabase/migrations/001_init.sql` (pode ser executado de novo sem problemas).
+3. Em **Authentication → Sign In / Providers → Email**, mantenha o e-mail habilitado. Se quiser pular a confirmação
+   por e-mail no primeiro acesso, desative "Confirm email"; depois de criar sua conta, desative também
+   "Allow new users to sign up" para que ninguém mais crie conta.
+4. Copie `.env.example` para `.env.local` e preencha a *Project URL* e a chave *publishable/anon* (Settings → API).
+
+## Rodar localmente
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+```
+
+Sem `.env.local`, o app roda em **modo local** (dados só no navegador), útil para testar.
+
+## Testes
+
+```bash
+npm test           # motor de cálculo: 10 cenários obrigatórios + regras complementares
+npm run test:db    # banco (precisa de Postgres local: PGHOST/PGPORT/PGUSER)
+npm run build && npx vite preview --port 4173 &   # depois:
+npm run test:e2e   # interface com Playwright (usa modo local: rode o build sem .env.local)
+```
+
+## Publicar (Cloudflare Pages)
+
+1. Cloudflare → Workers & Pages → Create → Pages → *Connect to Git* → escolha este repositório.
+2. Framework preset: **Vite** (build `npm run build`, saída `dist`).
+3. Variáveis de ambiente: `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`.
+4. No Supabase, em **Authentication → URL Configuration**, coloque o endereço `https://….pages.dev` como Site URL.
+
+## Instalar como app
+
+* **Android/Chrome:** abra o site → menu ⋮ → *Instalar app*.
+* **iPhone/Safari:** Compartilhar → *Adicionar à Tela de Início*.
+* **PC (Chrome/Edge):** ícone de instalar na barra de endereço.
+
+Os registros exigem conexão (para garantir que PC e celular nunca criem jornadas conflitantes);
+a consulta funciona com os últimos dados carregados.
