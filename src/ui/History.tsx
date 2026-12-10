@@ -28,7 +28,7 @@ export function History({ app }: { app: AppApi }) {
   const a = zonedToUtc(selected, 0, tz), b = zonedToUtc(addDays(selected, 1), 0, tz);
   const daySessions = app.sessions.filter((s) => s.start < b && (s.end ?? s.start + 1) > a);
   // a sessão em andamento (aberta agora) não é pendência
-  const openNow = app.sessions.find((x) => x.end == null && !x.breaks.some((b) => b.end == null && false));
+  const openNow = app.sessions.find((x) => x.end == null);
   const pendingAll = app.sessions.filter((x) => isIncomplete(x) && !(x === openNow && localDate(x.start, tz) === localDate(now, tz)));
 
   return (
