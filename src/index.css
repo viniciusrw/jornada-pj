@@ -84,3 +84,8 @@ a.button.primary { background: var(--primary); color: #fff; border-color: var(--
 label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--fg); }
 label.check input { width: 18px; height: 18px; }
 .hol { color: var(--accent); font-weight: 600; font-size: .85em; }
+.versions { list-style: none; padding: 0; } .version { border-top: 1px solid var(--line); padding: 8px 0; }
+.version.encerrada { opacity: .75; }
+.vbadge { font-size: .72rem; padding: 2px 8px; border-radius: 99px; background: var(--line); font-weight: 700; }
+.vbadge.vigente { background: #d6f5dd; color: #1b5e20; } .vbadge.futura { background: var(--reg); color: var(--primary); }
+button.link:disabled { color: var(--muted); cursor: not-allowed; opacity: .6; } .danger-link { color: var(--danger) !important; }

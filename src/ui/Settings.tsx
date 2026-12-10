@@ -15,6 +15,7 @@ import { monthLabel } from '../domain/report';
 import { closedBankMonths } from '../state/bank';
 import { parseDuration } from './util';
 import { DEFAULT_HOLIDAYS, holidaysOfYear } from '../domain/holidays';
+import { describeVersions, sameParams } from '../domain/vigencias';
 import type { HolidayConfig } from '../domain/holidays';
 
 const WD = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -64,13 +65,40 @@ export function Settings({ app }: { app: AppApi }) {
 
   const setRange = (d: number, i: number, p: Partial<TimeRange>) => setDraft((x) => ({ ...x, schedule: x.schedule.map((day, di) => (di === d ? day.map((r, ri) => (ri === i ? { ...r, ...p } : r)) : day)) }));
 
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const closedMonths = (app.data?.closures ?? []).filter((c) => c.status === 'fechado').map((c) => c.month);
+  const infos = describeVersions(app.data?.settings.length ? app.data.settings : app.versions, today, closedMonths).reverse();
+  function startEdit(v: SettingsVersion) {
+    setEditingId(v.id ?? null);
+    setDraft({ ...v, holidays: undefined, schedule: v.schedule.map((d) => d.map((r) => ({ ...r }))) });
+    setFee((v.monthlyFeeCents / 100).toFixed(2).replace('.', ','));
+    setMsg(null);
+    document.getElementById('form-vigencia')?.scrollIntoView({ behavior: 'smooth' });
+  }
+  function cancelEdit() {
+    setEditingId(null);
+    setDraft({ ...current, holidays: undefined, id: undefined, effectiveFrom: today, schedule: current.schedule.map((d) => d.map((r) => ({ ...r }))) });
+    setFee((current.monthlyFeeCents / 100).toFixed(2).replace('.', ','));
+  }
+  async function removeVersion(v: SettingsVersion) {
+    if (!v.id || !confirm(`Excluir a vigência a partir de ${fmtDate(v.effectiveFrom)}? A exclusão fica registrada no histórico.`)) return;
+    if (await app.actions.run(() => repo.deleteSettings(v.id!))) setMsg('Vigência excluída.');
+  }
+
   async function saveVersion() {
     setMsg(null);
     const cents = Math.round(Number(fee.replace(/\./g, '').replace(',', '.')) * 100);
     if (!Number.isFinite(cents) || cents <= 0) { setMsg('Valor mensal inválido.'); return; }
-    if (draft.effectiveFrom < today && !confirm('A vigência é retroativa: meses abertos a partir dessa data serão recalculados com os novos parâmetros. Confirmar?')) return;
     for (const day of draft.schedule) for (const r of day) if (!(r.start < r.end)) { setMsg('Cada faixa precisa ter início antes do fim.'); return; }
-    if (await app.actions.run(() => repo.addSettings({ ...draft, monthlyFeeCents: cents }))) setMsg('Nova vigência salva.');
+    const v = { ...draft, monthlyFeeCents: cents };
+    if (!editingId) {
+      const prevV = settingsFor(v.effectiveFrom, app.versions);
+      if (sameParams(prevV, v)) { setMsg('Os parâmetros são iguais aos já vigentes nessa data: nada a salvar.'); return; }
+    }
+    if (v.effectiveFrom < today && !confirm('A data é retroativa: meses abertos a partir dela serão recalculados com estes parâmetros. Confirmar?')) return;
+    if (editingId) {
+      if (await app.actions.run(() => repo.updateSettings(editingId, v))) { setMsg('Vigência alterada.'); cancelEdit(); }
+    } else if (await app.actions.run(() => repo.addSettings(v))) setMsg('Nova vigência salva.');
   }
 
   return (
@@ -141,14 +169,26 @@ export function Settings({ app }: { app: AppApi }) {
       <section className="card">
         <h3>Parâmetros vigentes</h3>
         <p>{fmtMoney(current.monthlyFeeCents)} ÷ {current.divisorHours}h = {fmtRate(hourlyRateExact(current))} por hora adicional · fuso {current.timezone}</p>
-        <h4>Histórico de vigências</h4>
-        <ul>{[...app.versions].reverse().map((v) => (
-          <li key={v.id ?? v.effectiveFrom}>A partir de {fmtDate(v.effectiveFrom)}: {fmtMoney(v.monthlyFeeCents)}, divisor {v.divisorHours}h, {v.schedule.map((d, i) => d.length ? `${WD[i].slice(0, 3)} ${d.map((r) => `${r.start}–${r.end}`).join(' e ')}` : null).filter(Boolean).join('; ')}</li>
+        <h4>Vigências</h4>
+        <ul className="versions">{infos.map(({ v, status, until, redundant, deleteBlock, editBlock }) => (
+          <li key={v.id ?? v.effectiveFrom} className={`version ${status}`}>
+            <div className="row-between">
+              <div><span className={`vbadge ${status}`}>{status === 'vigente' ? 'Vigente' : status === 'futura' ? 'Futura' : 'Encerrada'}</span>{' '}
+                <strong>{v.effectiveFrom <= '2000-01-01' ? 'Desde o início' : `A partir de ${fmtDate(v.effectiveFrom)}`}</strong>{until ? ` até ${fmtDate(until)}` : ''}
+                {redundant && <span className="muted small"> · igual à anterior</span>}</div>
+              <div>
+                <button className="link" disabled={!!editBlock || !v.id} title={editBlock ?? ''} onClick={() => startEdit(v)}>editar</button>
+                <button className="link danger-link" disabled={!!deleteBlock || !v.id} title={deleteBlock ?? ''} onClick={() => removeVersion(v)}>excluir</button>
+              </div>
+            </div>
+            <div className="small">{fmtMoney(v.monthlyFeeCents)} · divisor {v.divisorHours}h · {v.schedule.map((d, i) => d.length ? `${WD[i].slice(0, 3)} ${d.map((r) => `${r.start}–${r.end}`).join(' e ')}` : null).filter(Boolean).join('; ')}</div>
+            {(editBlock || deleteBlock) && <div className="muted small">🔒 {deleteBlock ?? editBlock}</div>}
+          </li>
         ))}</ul>
       </section>
 
-      <section className="card">
-        <h3>Nova vigência</h3>
+      <section className="card" id="form-vigencia">
+        <h3>{editingId ? `Editar vigência de ${fmtDate(draft.effectiveFrom)}` : 'Nova vigência'}</h3>
         <p className="muted small">Mudanças valem a partir da data escolhida. Meses anteriores não são recalculados, e meses fechados ficam protegidos.</p>
         <div className="row">
           <label>Vigente a partir de<input type="date" value={draft.effectiveFrom} onChange={(e) => setDraft({ ...draft, effectiveFrom: e.target.value })} /></label>
@@ -170,8 +210,11 @@ export function Settings({ app }: { app: AppApi }) {
             <button className="link" onClick={() => setDraft((x) => ({ ...x, schedule: x.schedule.map((dd, di) => (di === d ? [...dd, { start: '08:30', end: '12:00' }] : dd)) }))}>+ faixa</button>
           </div>
         ))}
-        <p className="muted small">Feriados não têm tratamento especial.</p>
-        <button className="primary" onClick={saveVersion}>Salvar nova vigência</button>
+        <p className="muted small">Feriados são configurados na seção Feriados acima.</p>
+        <div className="actions">
+          <button className="primary" onClick={saveVersion}>{editingId ? 'Salvar alterações' : 'Salvar nova vigência'}</button>
+          {editingId && <button onClick={cancelEdit}>Cancelar edição</button>}
+        </div>
         {msg && <p className="info">{msg}</p>}
       </section>
 

@@ -108,6 +108,8 @@ export interface Repo {
   saveSession(s: WorkSession, deletedBreakIds: string[], reason: string, isNew: boolean): Promise<void>;
   updateBreak(id: string, patch: BreakPatch, reason: string | null): Promise<void>;
   addSettings(v: SettingsVersion): Promise<void>;
+  updateSettings(id: string, v: SettingsVersion): Promise<void>;
+  deleteSettings(id: string): Promise<void>;
   saveProfile(p: Profile): Promise<void>;
   closeMonth(month: string, snapshot: MonthSnapshot, bank: ClosureBank): Promise<void>;
   addBankAdjustment(a: BankAdjustment): Promise<void>;

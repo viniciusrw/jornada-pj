@@ -5,6 +5,7 @@ import { validateNoOverlap, validateSession } from '../domain/calc';
 import { localDate, monthOf, addDays } from '../domain/time';
 import { RepoError, sha256Hex } from './repo';
 import { checkTimeline } from '../domain/bank';
+import { describeVersions, rangeHasClosed, sameParams } from '../domain/vigencias';
 import type { BankAdjustment } from '../domain/bank';
 import type { AppData, ApprovalRequest, Closure, ClosureBank, AuditEntry, AuthUser, BreakInsert, BreakPatch, MonthSnapshot, Profile, PublicApproval, Repo, SessionInsert, SessionPatch } from './repo';
 
@@ -142,6 +143,30 @@ export class LocalRepo implements Repo {
     const nv = { ...rest, id: crypto.randomUUID() };
     st.settings.push(nv); st.settings.sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
     this.log(st, 'settings_versions', nv.id, 'nova_vigencia', null, nv, null);
+    this.write(st);
+  }
+  async updateSettings(id: string, v: SettingsVersion) {
+    const st = this.read();
+    const old = st.settings.find((x) => x.id === id);
+    if (!old) throw new RepoError('Vigência não encontrada.');
+    const { holidays: _h, ...rest } = v; void _h;
+    const nv = { ...rest, id };
+    if (st.settings.some((x) => x.id !== id && x.effectiveFrom === nv.effectiveFrom)) throw new RepoError('Já existe uma vigência nessa data.');
+    const closed = st.closures.filter((c) => c.status === 'fechado').map((c) => c.month);
+    if (!(sameParams(old, nv) && old.effectiveFrom === nv.effectiveFrom)
+      && (rangeHasClosed(st.settings, old, old.effectiveFrom, closed) || rangeHasClosed(st.settings, old, nv.effectiveFrom, closed)))
+      throw new RepoError('Esta vigência é usada por mês fechado. Reabra o mês antes de alterá-la, ou crie uma nova vigência a partir de uma data posterior.');
+    st.settings = st.settings.map((x) => (x.id === id ? nv : x)).sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+    this.log(st, 'settings_versions', id, 'alteracao_vigencia', old, nv, null);
+    this.write(st);
+  }
+  async deleteSettings(id: string) {
+    const st = this.read();
+    const info = describeVersions(st.settings, '9999-12-31', st.closures.filter((c) => c.status === 'fechado').map((c) => c.month)).find((i) => i.v.id === id);
+    if (!info) throw new RepoError('Vigência não encontrada.');
+    if (info.deleteBlock) throw new RepoError(info.deleteBlock);
+    st.settings = st.settings.filter((x) => x.id !== id);
+    this.log(st, 'settings_versions', id, 'exclusao_vigencia', info.v, null, null);
     this.write(st);
   }
   async saveProfile(p: Profile) { const st = this.read(); st.profile = p; this.write(st); }

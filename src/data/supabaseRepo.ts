@@ -159,6 +159,18 @@ export class SupabaseRepo implements Repo {
     if (error?.code === '23505') throw new RepoError('Já existe uma vigência nessa data.');
     if (error) friendly(error);
   }
+  async updateSettings(id: string, v: SettingsVersion) {
+    const { error } = await this.sb.from('settings_versions').update({
+      effective_from: v.effectiveFrom, monthly_fee_cents: v.monthlyFeeCents, divisor_hours: v.divisorHours, timezone: v.timezone, schedule: v.schedule,
+    }).eq('id', id);
+    if (error?.code === '23505') throw new RepoError('Já existe uma vigência nessa data.');
+    if (error) friendly(error);
+  }
+  async deleteSettings(id: string) {
+    const { data, error } = await this.sb.from('settings_versions').delete().eq('id', id).select('id');
+    if (error) friendly(error);
+    if (!data?.length) throw new RepoError('Não foi possível excluir. Rode a migração 004_vigencias.sql no Supabase.');
+  }
   async saveProfile(p: Profile) {
     const user = await this.currentUser();
     const row: Record<string, unknown> = { user_id: user?.id, professional_name: p.professionalName, client_name: p.clientName };

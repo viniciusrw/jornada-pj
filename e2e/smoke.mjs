@@ -186,6 +186,22 @@ await page.getByLabel('Horas (h:mm)').fill('1:30');
 await page.getByLabel('Motivo (obrigatório)').fill('Saldo anterior ao app');
 await page.getByRole('button', { name: 'Registrar ajuste' }).click();
 await page.getByText('Saldo atual: 1h30').waitFor(); step('ajuste manual de crédito registrado no extrato');
+// vigências
+await page.getByRole('button', { name: 'Salvar nova vigência' }).click();
+await page.getByText('nada a salvar').waitFor(); step('vigência idêntica não é duplicada');
+await page.getByLabel('Vigente a partir de').fill('2027-01-01');
+await page.getByLabel('Valor fixo mensal (R$)').fill('17000,00');
+await page.getByRole('button', { name: 'Salvar nova vigência' }).click();
+await page.getByText('Nova vigência salva.').waitFor();
+await page.locator('.version.futura').waitFor();
+await page.locator('.version.vigente').waitFor(); step('vigências marcadas como vigente e futura');
+await page.locator('.version.futura').getByRole('button', { name: 'editar' }).click();
+await page.getByLabel('Valor fixo mensal (R$)').fill('18000,00');
+await page.getByRole('button', { name: 'Salvar alterações' }).click();
+await page.locator('.version.futura', { hasText: 'R$ 18.000,00' }).waitFor(); step('vigência futura editada');
+await page.locator('.version.futura').getByRole('button', { name: 'excluir' }).click();
+await page.locator('.version.futura').waitFor({ state: 'detached' }); step('vigência futura excluída');
+if (await page.locator('.version.vigente').getByRole('button', { name: 'excluir' }).isEnabled()) throw new Error('única vigência excluível');
 await page.screenshot({ path: process.env.SHOT || '/tmp/ajustes.png', fullPage: true });
 await ap.screenshot({ path: '/tmp/aprovacao.png', fullPage: false });
 
