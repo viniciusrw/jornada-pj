@@ -2,6 +2,9 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const CHANGELOG: Release[] = [
+  { version: '1.5.1', date: '2026-12-10', items: [
+    'Botão "Sair" (logout) no topo da tela principal.',
+  ] },
   { version: '1.5.0', date: '2026-12-10', items: [
     'Atualização automática do app instalado quando sai uma versão nova.',
     'Número da versão e esta lista de novidades em Ajustes.',

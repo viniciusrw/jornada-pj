@@ -32,7 +32,10 @@ function MainApp() {
     <div className="app">
       <header className="no-print">
         <h1>Jornada PJ</h1>
-        <span className={`sync ${app.online ? 'on' : 'off'}`}>{repo.mode === 'local' ? 'modo local' : app.online ? 'sincronizado' : 'sem conexão'}</span>
+        <div className="header-right">
+          <span className={`sync ${app.online ? 'on' : 'off'}`}>{repo.mode === 'local' ? 'modo local' : app.online ? 'sincronizado' : 'sem conexão'}</span>
+          {repo.mode === 'supabase' && <button className="logout" title={app.user?.email ?? ''} onClick={() => confirm('Sair da conta neste dispositivo?') && repo.signOut()}>Sair</button>}
+        </div>
       </header>
       {!app.online && <p className="warn no-print">Sem conexão: os dados exibidos podem estar desatualizados e novos registros só podem ser feitos com internet, para evitar conflitos entre dispositivos.</p>}
       {showNews && (
