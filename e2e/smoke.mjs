@@ -101,6 +101,12 @@ await page.getByText('· Aniversário da cidade').waitFor(); step('feriado nacio
 
 // relatório, fechamento e reabertura
 await page.locator('nav.tabs').getByRole('button', { name: /Relatório/ }).click();
+await page.getByText('Mês em andamento: o fechamento fica disponível a partir de 31/12/2026').waitFor();
+if (await page.locator('section.closing').getByRole('button', { name: 'Fechar mês' }).isEnabled()) throw new Error('fechar mês em andamento habilitado');
+step('mês em andamento não pode ser fechado');
+await page.clock.fastForward(24 * 24 * 3600 * 1000); // vai para 31/12
+await page.locator('nav.tabs').getByRole('button', { name: /Hoje/ }).click();
+await page.locator('nav.tabs').getByRole('button', { name: /Relatório/ }).click();
 await page.getByText('Total previsto a receber').waitFor();
 const total = await page.locator('tr.total td').innerText();
 if (!total.includes('16.619,05')) throw new Error('total relatório: ' + total); // 6h30 adicionais

@@ -111,3 +111,8 @@ No Supabase, em **Authentication → URL Configuration**, use o endereço public
 
 Os registros exigem conexão (para garantir que PC e celular nunca criem jornadas conflitantes);
 a consulta funciona com os últimos dados carregados.
+
+## Versões
+
+O histórico de versões fica em `src/changelog.ts` e aparece em **Ajustes → Novidades** (e num aviso na primeira
+abertura após cada atualização). Ao publicar, adicione a nova versão no topo e atualize `version` no `package.json`.

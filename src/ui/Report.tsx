@@ -59,7 +59,12 @@ export function Report({ app }: { app: AppApi }) {
     return { ...base, bank };
   }, [closed, closure, month, app.sessions, app.versions, profile, paidPercent, redeemSeconds, lots, choiceError]);
 
+  const lastDay = `${month}-${String(new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate()).padStart(2, '0')}`;
+  const today = localDate(now, tz);
+  const monthNotOver = today < lastDay;
+
   async function closeMonth() {
+    if (monthNotOver) { alert(`O mês só pode ser fechado a partir do último dia (${fmtDate(lastDay)}).`); return; }
     if (choiceError || !report.bank) { alert(choiceError ?? 'Verifique os dados do fechamento.'); return; }
     if (!checked) { alert('Confirme que conferiu o total de horas adicionais.'); return; }
     if (report.pending.length && !confirm(`Há ${report.pending.length} registro(s) pendente(s). Fechar mesmo assim?`)) return;
@@ -118,7 +123,7 @@ export function Report({ app }: { app: AppApi }) {
         <button onClick={exportPdf}>Exportar PDF</button>
         <button onClick={() => download(`jornada-${month}.csv`, reportToCsv(report), 'text/csv;charset=utf-8')}>Exportar CSV</button>
         <button onClick={() => window.print()}>Imprimir</button>
-        {closure?.status === 'fechado' && <button className="danger" onClick={reopen}>Reabrir mês</button>}
+        {closure?.status === 'fechado' && <button className="danger" onClick={reopen}>Desfazer fechamento (reabrir mês)</button>}
       </div>
 
       {closure?.status !== 'fechado' && (
@@ -139,7 +144,8 @@ export function Report({ app }: { app: AppApi }) {
             </p>
           )}
           <label className="check"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} /> Conferi o total de {fmtDuration(report.summary.additionalSeconds)} de horas adicionais</label>
-          <button className="primary" disabled={!!choiceError || !checked} onClick={closeMonth}>Fechar mês</button>
+          {monthNotOver && <p className="warn small">Mês em andamento: o fechamento fica disponível a partir de {fmtDate(lastDay)}. Os valores acima são uma prévia.</p>}
+          <button className="primary" disabled={!!choiceError || !checked || monthNotOver} onClick={closeMonth}>Fechar mês</button>
         </section>
       )}
 

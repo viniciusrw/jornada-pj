@@ -14,6 +14,7 @@ import { fmtDuration as fmtDur } from '../domain/format';
 import { monthLabel } from '../domain/report';
 import { closedBankMonths } from '../state/bank';
 import { parseDuration } from './util';
+import { APP_VERSION, CHANGELOG } from '../changelog';
 import { DEFAULT_HOLIDAYS, holidaysOfYear } from '../domain/holidays';
 import { describeVersions, sameParams } from '../domain/vigencias';
 import type { HolidayConfig } from '../domain/holidays';
@@ -221,10 +222,20 @@ export function Settings({ app }: { app: AppApi }) {
       <section className="card">
         <h3>Conta</h3>
         <p className="muted">{app.user?.email ?? (repo.mode === 'local' ? 'Modo local (sem sincronização)' : '')}</p>
+        <p className="muted small">Versão {APP_VERSION} · publicada em {__BUILD__} (UTC)</p>
         <div className="actions">
           <button onClick={() => setShowAudit(true)}>Histórico de alterações</button>
           {repo.mode === 'supabase' && <button className="danger" onClick={() => repo.signOut()}>Sair</button>}
         </div>
+      </section>
+      <section className="card" id="novidades">
+        <h3>Novidades · versão {APP_VERSION}</h3>
+        {CHANGELOG.map((r, i) => (
+          <details key={r.version} open={i === 0}>
+            <summary><strong>{r.version}</strong> <span className="muted small">· {fmtDate(r.date)}</span></summary>
+            <ul className="small">{r.items.map((t, j) => <li key={j}>{t}</li>)}</ul>
+          </details>
+        ))}
       </section>
       {showAudit && <AuditDialog tz={tz} onClose={() => setShowAudit(false)} />}
     </div>

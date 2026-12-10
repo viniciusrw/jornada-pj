@@ -7,6 +7,7 @@ import { History } from './ui/History';
 import { Report } from './ui/Report';
 import { Settings } from './ui/Settings';
 import { ApprovalPage } from './ui/ApprovalPage';
+import { APP_VERSION, CHANGELOG } from './changelog';
 
 type Tab = 'hoje' | 'historico' | 'relatorio' | 'config';
 const TABS: Array<[Tab, string, string]> = [['hoje', 'Hoje', '⏱'], ['historico', 'Histórico', '📅'], ['relatorio', 'Relatório', '📄'], ['config', 'Ajustes', '⚙']];
@@ -20,6 +21,9 @@ export default function App() {
 function MainApp() {
   const app = useApp();
   const [tab, setTab] = useState<Tab>('hoje');
+  const [seen, setSeen] = useState(() => localStorage.getItem('jornada-pj-versao-vista'));
+  const showNews = seen !== APP_VERSION;
+  const dismissNews = () => { localStorage.setItem('jornada-pj-versao-vista', APP_VERSION); setSeen(APP_VERSION); };
 
   if (app.user === undefined) return <div className="center muted">Carregando…</div>;
   if (app.user === null) return <Login />;
@@ -31,6 +35,14 @@ function MainApp() {
         <span className={`sync ${app.online ? 'on' : 'off'}`}>{repo.mode === 'local' ? 'modo local' : app.online ? 'sincronizado' : 'sem conexão'}</span>
       </header>
       {!app.online && <p className="warn no-print">Sem conexão: os dados exibidos podem estar desatualizados e novos registros só podem ser feitos com internet, para evitar conflitos entre dispositivos.</p>}
+      {showNews && (
+        <div className="info no-print news">
+          <strong>Novidades da versão {APP_VERSION}:</strong>
+          <ul className="small">{CHANGELOG[0].items.map((t, i) => <li key={i}>{t}</li>)}</ul>
+          <button className="link" onClick={() => { dismissNews(); setTab('config'); setTimeout(() => document.getElementById('novidades')?.scrollIntoView(), 50); }}>ver todas</button>
+          <button className="link" onClick={dismissNews}>ok, entendi</button>
+        </div>
+      )}
       {app.error && <p className="error banner no-print" onClick={() => app.setError(null)}>{app.error} <small>(tocar para fechar)</small></p>}
       <main>
         {!app.data ? <p className="muted">Carregando dados…</p> : (
