@@ -69,12 +69,15 @@ npm run build && npx vite preview --port 4173 &   # depois:
 npm run test:e2e   # interface com Playwright (usa modo local: rode o build sem .env.local)
 ```
 
-## Publicar (Cloudflare Pages)
+## Publicar (Cloudflare Workers)
 
-1. Cloudflare → Workers & Pages → Create → Pages → *Connect to Git* → escolha este repositório.
-2. Framework preset: **Vite** (build `npm run build`, saída `dist`).
-3. Variáveis de ambiente: `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`.
-4. No Supabase, em **Authentication → URL Configuration**, coloque o endereço `https://….pages.dev` como Site URL.
+Publicado em https://jornada-pj.viniciusrw.workers.dev. Cada push na `main` gera novo deploy automaticamente
+(Workers Builds: build `npm run build`, deploy `npx wrangler deploy`, configurado em `wrangler.jsonc`).
+
+A URL e a chave **publishable** do Supabase ficam em `.env.production` (versionado). Essa chave é pública por
+natureza: a proteção dos dados vem das regras RLS do banco. Nunca coloque a chave `service_role` no repositório.
+
+No Supabase, em **Authentication → URL Configuration**, use o endereço publicado como Site URL.
 
 ## Instalar como app
 
