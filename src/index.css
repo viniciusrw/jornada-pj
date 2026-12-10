@@ -9,7 +9,7 @@ header h1 { font-size: 1.2rem; margin: 0; }
 .sync { font-size: .75rem; padding: 2px 8px; border-radius: 99px; background: var(--line); }
 .sync.on { color: var(--ok); } .sync.off { color: var(--danger); }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 10px 0; }
-h2 { font-size: 1.1rem; margin: 0; text-transform: capitalize; } h3 { margin: 0 0 8px; font-size: 1rem; } h4 { margin: 12px 0 6px; font-size: .9rem; }
+h2 { font-size: 1.1rem; margin: 0; } h3 { margin: 0 0 8px; font-size: 1rem; } h4 { margin: 12px 0 6px; font-size: .9rem; }
 label { display:flex; flex-direction:column; gap:4px; font-size:.85rem; color: var(--muted); margin: 8px 0; flex: 1; }
 input, select { font: inherit; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); min-width: 0; }
 button { font: inherit; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
@@ -71,3 +71,13 @@ table { border-collapse: collapse; width: 100%; font-size: .8rem; }
   .table-wrap { overflow: visible; } table { font-size: 9pt; }
   @page { size: A4; margin: 12mm; }
 }
+textarea { font: inherit; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); resize: vertical; }
+a.button { display: inline-block; text-decoration: none; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--line); color: var(--fg); }
+a.button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+.steps { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; font-size: .8rem; }
+.steps span { padding: 3px 8px; border-radius: 99px; background: var(--line); }
+.steps .done { background: #d6f5dd; color: #1b5e20; } .steps .cur { background: var(--reg); color: var(--primary); font-weight: 700; } .steps .warn-step { background: var(--accent-bg); color: var(--accent); }
+.ap-aprovado { color: var(--ok); } .ap-ajuste_solicitado { color: var(--accent); } .ap-pendente { color: var(--primary); } .ap-cancelado { color: var(--muted); }
+.email-preview { white-space: pre-wrap; font-size: .8rem; background: var(--bg); padding: 8px; border-radius: 8px; }
+.cap { text-transform: capitalize; }
+.approval-page { padding-bottom: 24px; }

@@ -17,7 +17,7 @@ export function useNow(intervalMs = 1000) {
 export function useApp() {
   const [user, setUser] = useState<AuthUser | null | undefined>(undefined);
   const [data, setData] = useState<AppData | null>(() => {
-    try { const c = localStorage.getItem(CACHE); return c ? JSON.parse(c) : null; } catch { return null; }
+    try { const c = localStorage.getItem(CACHE); return c ? { approvals: [], ...JSON.parse(c) } : null; } catch { return null; }
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

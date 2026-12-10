@@ -6,11 +6,18 @@ import { Today } from './ui/Today';
 import { History } from './ui/History';
 import { Report } from './ui/Report';
 import { Settings } from './ui/Settings';
+import { ApprovalPage } from './ui/ApprovalPage';
 
 type Tab = 'hoje' | 'historico' | 'relatorio' | 'config';
 const TABS: Array<[Tab, string, string]> = [['hoje', 'Hoje', '⏱'], ['historico', 'Histórico', '📅'], ['relatorio', 'Relatório', '📄'], ['config', 'Ajustes', '⚙']];
 
 export default function App() {
+  const m = location.hash.match(/^#\/aprovar\/([\w-]+)/);
+  if (m) return <ApprovalPage token={m[1]} />;
+  return <MainApp />;
+}
+
+function MainApp() {
   const app = useApp();
   const [tab, setTab] = useState<Tab>('hoje');
 

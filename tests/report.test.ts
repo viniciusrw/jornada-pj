@@ -30,3 +30,20 @@ describe('Relatório mensal', () => {
     expect(csv).toContain('Registros pendentes;1');
   });
 });
+
+import { fillTemplate, mailtoUrl, DEFAULT_BODY } from '../src/ui/email';
+describe('E-mail de aprovação', () => {
+  const r = buildReport('2026-12', sessions, [DEFAULT_SETTINGS], { professionalName: 'Fulano', clientName: 'ACME' });
+  it('preenche o modelo com valores e link', () => {
+    const body = fillTemplate(DEFAULT_BODY, r, { professionalName: 'Fulano', clientName: 'ACME', approverName: 'Gestora' }, 'https://x/#/aprovar/abc');
+    expect(body).toContain('Olá, Gestora.');
+    expect(body).toContain('Dezembro de 2026');
+    expect(body).toMatch(/Total previsto: R\$\s16\.142,86/);
+    expect(body).toContain('Horas adicionais: 1h30 (1,50 h)');
+    expect(body).toContain('https://x/#/aprovar/abc');
+  });
+  it('monta mailto com cópia', () => {
+    const u = mailtoUrl('chefe@empresa.com', 'a@x.com; b@y.com', 'Assunto á', 'Corpo');
+    expect(u.startsWith('mailto:chefe@empresa.com?cc=a%40x.com%2Cb%40y.com&subject=Assunto%20%C3%A1')).toBe(true);
+  });
+});

@@ -8,6 +8,7 @@ import { fmtMoney, fmtRate } from '../domain/format';
 import { fmtDate } from '../domain/report';
 import type { SettingsVersion, TimeRange } from '../domain/types';
 import { AuditDialog } from './History';
+import { DEFAULT_BODY, DEFAULT_SUBJECT } from './email';
 
 const WD = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
@@ -40,6 +41,20 @@ export function Settings({ app }: { app: AppApi }) {
         <label>Nome do profissional<input value={profile.professionalName} onChange={(e) => setProfile({ ...profile, professionalName: e.target.value })} /></label>
         <label>Cliente<input value={profile.clientName} onChange={(e) => setProfile({ ...profile, clientName: e.target.value })} /></label>
         <button onClick={() => app.actions.run(() => repo.saveProfile(profile))}>Salvar perfil</button>
+      </section>
+
+      <section className="card">
+        <h3>Aprovação do relatório mensal</h3>
+        <p className="muted small">Usado no botão “Enviar para aprovação” do Relatório. O aprovador recebe um link e aprova sem precisar de conta.</p>
+        <div className="row">
+          <label>Nome do aprovador<input value={profile.approverName ?? ''} onChange={(e) => setProfile({ ...profile, approverName: e.target.value })} /></label>
+          <label>E-mail do aprovador<input type="email" value={profile.approverEmail ?? ''} onChange={(e) => setProfile({ ...profile, approverEmail: e.target.value })} /></label>
+        </div>
+        <label>Cópia (CC), separados por vírgula<input value={profile.ccEmails ?? ''} onChange={(e) => setProfile({ ...profile, ccEmails: e.target.value })} /></label>
+        <label>Assunto do e-mail<input value={profile.emailSubject || DEFAULT_SUBJECT} onChange={(e) => setProfile({ ...profile, emailSubject: e.target.value })} /></label>
+        <label>Texto do e-mail<textarea rows={10} value={profile.emailBody || DEFAULT_BODY} onChange={(e) => setProfile({ ...profile, emailBody: e.target.value })} /></label>
+        <p className="muted small">Campos disponíveis: {'{mes} {profissional} {cliente} {aprovador} {horas_adicionais} {horas_decimais} {valor_adicionais} {valor_fixo} {total} {link}'}</p>
+        <button onClick={() => app.actions.run(() => repo.saveProfile({ ...profile, approverName: profile.approverName ?? '' }))}>Salvar aprovação</button>
       </section>
 
       <section className="card">

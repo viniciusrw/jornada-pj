@@ -3,15 +3,17 @@
 import type { SettingsVersion, WorkSession } from '../domain/types';
 import { validateNoOverlap, validateSession } from '../domain/calc';
 import { localDate, monthOf, addDays } from '../domain/time';
-import { RepoError } from './repo';
-import type { AppData, AuditEntry, AuthUser, BreakInsert, BreakPatch, MonthSnapshot, Profile, Repo, SessionInsert, SessionPatch } from './repo';
+import { RepoError, sha256Hex } from './repo';
+import type { AppData, ApprovalRequest, AuditEntry, AuthUser, BreakInsert, BreakPatch, MonthSnapshot, Profile, PublicApproval, Repo, SessionInsert, SessionPatch } from './repo';
 
-interface Store extends AppData { audit: AuditEntry[]; deleted: WorkSession[] }
+interface LocalApproval extends ApprovalRequest { tokenHash: string; snapshot: MonthSnapshot }
+
+interface Store extends Omit<AppData, 'approvals'> { audit: AuditEntry[]; deleted: WorkSession[]; approvalsFull: LocalApproval[] }
 const KEY = 'jornada-pj-local-v1';
 const TZ = 'America/Sao_Paulo';
 
 function empty(): Store {
-  return { sessions: [], settings: [], profile: { professionalName: '', clientName: '' }, closures: [], audit: [], deleted: [] };
+  return { sessions: [], settings: [], profile: { professionalName: '', clientName: '' }, closures: [], audit: [], deleted: [], approvalsFull: [] };
 }
 
 export class LocalRepo implements Repo {
@@ -31,7 +33,8 @@ export class LocalRepo implements Repo {
 
   async load(): Promise<AppData> {
     const s = this.read();
-    return { sessions: s.sessions, settings: s.settings, profile: s.profile, closures: s.closures };
+    const approvals: ApprovalRequest[] = s.approvalsFull.map(({ tokenHash: _t, snapshot: _s, ...a }) => { void _t; void _s; return a; });
+    return { sessions: s.sessions, settings: s.settings, profile: s.profile, closures: s.closures, approvals };
   }
   subscribe(cb: () => void) {
     this.listeners.add(cb);
@@ -152,8 +155,51 @@ export class LocalRepo implements Repo {
     const c = st.closures.find((x) => x.month === month);
     if (!c) return;
     c.status = 'reaberto'; c.reopenedAt = Date.now(); c.reopenReason = reason;
+    for (const a of st.approvalsFull) if (a.month === month && a.status === 'pendente') { a.status = 'cancelado'; a.decisionComment = 'Mês reaberto: ' + reason; }
     this.log(st, 'month_closures', month, 'reabertura', { status: 'fechado' }, { status: 'reaberto' }, reason);
     this.write(st);
   }
   async audit() { return this.read().audit; }
+
+  async createApproval(month: string, tokenHash: string, snapshot: MonthSnapshot, approverName: string, approverEmail: string) {
+    const st = this.read();
+    if (!st.closures.some((c) => c.month === month && c.status === 'fechado')) throw new RepoError('Feche o mês antes de enviar para aprovação.');
+    if (st.approvalsFull.some((a) => a.month === month && a.status === 'pendente')) throw new RepoError('Já existe um envio pendente para este mês. Cancele-o antes de reenviar.');
+    st.approvalsFull.unshift({ id: crypto.randomUUID(), month, status: 'pendente', approverName, approverEmail, sentAt: Date.now(), decidedAt: null, deciderName: null, decisionComment: null, tokenHash, snapshot });
+    this.log(st, 'approval_requests', month, 'envio_aprovacao', null, { approverName, approverEmail }, null);
+    this.write(st);
+  }
+  async cancelApproval(id: string) {
+    const st = this.read();
+    const a = st.approvalsFull.find((x) => x.id === id && x.status === 'pendente');
+    if (!a) return;
+    a.status = 'cancelado'; a.decisionComment = 'Cancelado pelo profissional';
+    this.log(st, 'approval_requests', a.month, 'cancelamento_envio', null, null, null);
+    this.write(st);
+  }
+  private toPublic(a: LocalApproval): PublicApproval {
+    return { month: a.month, status: a.status, snapshot: a.snapshot, sentAt: a.sentAt, decidedAt: a.decidedAt, deciderName: a.deciderName, decisionComment: a.decisionComment, approverName: a.approverName };
+  }
+  async getApproval(token: string) {
+    const h = await sha256Hex(token);
+    const a = this.read().approvalsFull.find((x) => x.tokenHash === h);
+    return a ? this.toPublic(a) : null;
+  }
+  async decideApproval(token: string, decision: 'aprovado' | 'ajuste_solicitado', name: string, comment: string) {
+    if (!name.trim()) throw new RepoError('Informe seu nome.');
+    if (decision === 'ajuste_solicitado' && !comment.trim()) throw new RepoError('Descreva o ajuste solicitado.');
+    const h = await sha256Hex(token);
+    const st = this.read();
+    const a = st.approvalsFull.find((x) => x.tokenHash === h);
+    if (!a) throw new RepoError('Link inválido.');
+    if (a.status !== 'pendente') throw new RepoError('Este pedido já foi respondido ou cancelado.');
+    a.status = decision; a.decidedAt = Date.now(); a.deciderName = name.trim(); a.decisionComment = comment.trim() || null;
+    this.log(st, 'approval_requests', a.month, decision === 'aprovado' ? 'aprovacao' : 'ajuste_solicitado', null, { deciderName: a.deciderName }, a.decisionComment);
+    if (decision === 'ajuste_solicitado') {
+      const c = st.closures.find((x) => x.month === a.month && x.status === 'fechado');
+      if (c) { c.status = 'reaberto'; c.reopenedAt = Date.now(); c.reopenReason = `Ajuste solicitado por ${a.deciderName}: ${comment.trim()}`; }
+    }
+    this.write(st);
+    return this.toPublic(a);
+  }
 }

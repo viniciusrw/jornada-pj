@@ -1,20 +1,37 @@
 import { useMemo, useState } from 'react';
 import type { AppApi } from '../state/useApp';
 import { useNow } from '../state/useApp';
-import { buildReport, fmtDate, hhmm, hhmmRef, reportToCsv } from '../domain/report';
-import { fmtDecimalHours, fmtDuration, fmtMoney, fmtRate } from '../domain/format';
+import { buildReport, fmtDate, hhmm, reportToCsv } from '../domain/report';
 import { localDate, monthOf } from '../domain/time';
 import { repo } from '../data';
-import type { MonthSnapshot } from '../data/repo';
+import { newToken, sha256Hex } from '../data/repo';
+import type { ApprovalRequest, MonthSnapshot } from '../data/repo';
 import { currentMonth, download, shiftMonth } from './util';
+import { ReportView } from './ReportView';
+import { DEFAULT_BODY, DEFAULT_SUBJECT, fillTemplate, mailtoUrl } from './email';
+
+export const APPROVAL_LABEL: Record<ApprovalRequest['status'], string> = {
+  pendente: 'Aguardando aprovação', aprovado: 'Aprovado', ajuste_solicitado: 'Ajuste solicitado', cancelado: 'Envio cancelado',
+};
+
+export function approvalLink(token: string): string {
+  return `${location.origin}${location.pathname}#/aprovar/${token}`;
+}
+
+interface Sent { link: string; subject: string; body: string; pdf: Blob; csv: string }
 
 export function Report({ app }: { app: AppApi }) {
   const now = useNow(60000);
   const tz = app.versions[0].timezone;
   const [month, setMonth] = useState(() => currentMonth(now, tz));
+  const [sent, setSent] = useState<Sent | null>(null);
   const closure = app.data?.closures.find((c) => c.month === month);
   const closed = closure?.status === 'fechado' && closure.snapshot;
   const profile = app.data?.profile ?? { professionalName: '', clientName: '' };
+  const approvals = (app.data?.approvals ?? []).filter((a) => a.month === month);
+  const latest = approvals[0];
+  const pending = approvals.find((a) => a.status === 'pendente');
+  const approved = approvals.find((a) => a.status === 'aprovado');
 
   const report = useMemo(() => {
     if (closed && closure?.snapshot) {
@@ -28,19 +45,41 @@ export function Report({ app }: { app: AppApi }) {
     if (report.pending.length && !confirm(`Há ${report.pending.length} registro(s) pendente(s). Fechar mesmo assim?`)) return;
     const sessions = app.sessions.filter((s) => monthOf(localDate(s.start, tz)) === month || monthOf(localDate(s.end ?? s.start, tz)) === month);
     const snapshot: MonthSnapshot = {
-      month, sessions, settings: app.versions, profile,
+      month, sessions, settings: app.versions, profile: { professionalName: profile.professionalName, clientName: profile.clientName },
       totals: { regularSeconds: report.summary.regularSeconds, additionalSeconds: report.summary.additionalSeconds, additionalCents: report.summary.additionalCents, fixedCents: report.summary.fixedCents, totalCents: report.summary.totalCents },
       createdAt: Date.now(),
     };
     await app.actions.run(() => repo.closeMonth(month, snapshot));
   }
   async function reopen() {
-    const reason = prompt('Motivo da reabertura do mês (obrigatório):');
+    const msg = approved ? 'Este mês já foi APROVADO. Reabrir exigirá novo envio e nova aprovação.\n\nMotivo da reabertura (obrigatório):' : 'Motivo da reabertura do mês (obrigatório):';
+    const reason = prompt(msg);
     if (!reason?.trim()) return;
     await app.actions.run(() => repo.reopenMonth(month, reason));
   }
-  const s = report.summary;
-  const cfg = report.settings;
+  async function sendForApproval() {
+    if (!closure?.snapshot) return;
+    if (!profile.approverEmail) { alert('Cadastre o e-mail do aprovador em Ajustes → Aprovação.'); return; }
+    const token = newToken();
+    const hash = await sha256Hex(token);
+    const ok = await app.actions.run(() => repo.createApproval(month, hash, closure.snapshot!, profile.approverName ?? '', profile.approverEmail ?? ''));
+    if (!ok) return;
+    const link = approvalLink(token);
+    const { reportToPdf } = await import('./pdf');
+    setSent({
+      link,
+      subject: fillTemplate(profile.emailSubject || DEFAULT_SUBJECT, report, profile, link),
+      body: fillTemplate(profile.emailBody || DEFAULT_BODY, report, profile, link),
+      pdf: reportToPdf(report),
+      csv: reportToCsv(report),
+    });
+  }
+  async function exportPdf() {
+    const { reportToPdf } = await import('./pdf');
+    const line = approved ? `Aprovado por ${approved.deciderName} em ${fmtDate(localDate(approved.decidedAt!, tz))} ${hhmm(approved.decidedAt!, tz)}.` : undefined;
+    const blob = reportToPdf(report, { approvalLine: line });
+    downloadBlob(`jornada-${month}.pdf`, blob);
+  }
 
   return (
     <div className="report">
@@ -49,71 +88,75 @@ export function Report({ app }: { app: AppApi }) {
         <h2>{report.monthLabel}</h2>
         <button onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
       </div>
+      <p className="muted small no-print">Período: 01/{month.slice(5, 7)} a {new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate()}/{month.slice(5, 7)}/{month.slice(0, 4)}</p>
       <div className="actions no-print">
-        <button onClick={() => window.print()}>Exportar PDF</button>
+        <button onClick={exportPdf}>Exportar PDF</button>
         <button onClick={() => download(`jornada-${month}.csv`, reportToCsv(report), 'text/csv;charset=utf-8')}>Exportar CSV</button>
+        <button onClick={() => window.print()}>Imprimir</button>
         {closure?.status === 'fechado' ? <button className="danger" onClick={reopen}>Reabrir mês</button> : <button className="primary" onClick={closeMonth}>Fechar mês</button>}
       </div>
+
+      <section className="card no-print approval">
+        <h3>Aprovação</h3>
+        <div className="steps">
+          <span className={closure?.status === 'fechado' || approvals.length ? 'done' : 'cur'}>1. Fechar mês</span>
+          <span className={pending ? 'cur' : latest && latest.status !== 'cancelado' ? 'done' : ''}>2. Enviar</span>
+          <span className={approved ? 'done' : latest?.status === 'ajuste_solicitado' ? 'warn-step' : ''}>3. Aprovação</span>
+        </div>
+        {latest && <p><strong className={`ap-${latest.status}`}>{APPROVAL_LABEL[latest.status]}</strong>
+          {latest.status === 'pendente' && <> · enviado em {fmtDate(localDate(latest.sentAt, tz))} {hhmm(latest.sentAt, tz)}{latest.approverEmail ? ` para ${latest.approverEmail}` : ''}</>}
+          {latest.decidedAt && <> · por {latest.deciderName} em {fmtDate(localDate(latest.decidedAt, tz))} {hhmm(latest.decidedAt, tz)}</>}
+          {latest.decisionComment && <><br />“{latest.decisionComment}”</>}
+        </p>}
+        {closure?.status !== 'fechado' && !approved && <p className="muted small">Feche o mês para enviar o relatório para aprovação.</p>}
+        <div className="actions">
+          {closure?.status === 'fechado' && !pending && !approved && <button className="primary" onClick={sendForApproval}>Enviar para aprovação</button>}
+          {pending && <button className="danger" onClick={() => confirm('Cancelar o envio pendente? O link enviado deixará de aceitar respostas.') && app.actions.run(() => repo.cancelApproval(pending.id))}>Cancelar envio</button>}
+        </div>
+        {approvals.length > 1 && <details><summary className="small">Envios anteriores ({approvals.length - 1})</summary>
+          <ul className="small">{approvals.slice(1).map((a) => <li key={a.id}>{fmtDate(localDate(a.sentAt, tz))}: {APPROVAL_LABEL[a.status]}{a.deciderName ? ` por ${a.deciderName}` : ''}{a.decisionComment ? ` – “${a.decisionComment}”` : ''}</li>)}</ul>
+        </details>}
+      </section>
+
       {closure?.status === 'fechado' && <p className="info">🔒 Mês fechado em {closure.closedAt ? fmtDate(localDate(closure.closedAt, tz)) : ''}. Relatório gerado a partir dos registros e parâmetros preservados no fechamento.</p>}
       {closure?.status === 'reaberto' && <p className="warn no-print">Mês reaberto{closure.reopenReason ? `: ${closure.reopenReason}` : ''}. Feche novamente após as correções.</p>}
 
-      <article className="card print-area">
-        <h2>Relatório de jornada · {report.monthLabel}</h2>
-        <table className="kv"><tbody>
-          <tr><th>Profissional</th><td>{report.profile.professionalName || '—'}</td></tr>
-          <tr><th>Cliente</th><td>{report.profile.clientName || '—'}</td></tr>
-          <tr><th>Valor fixo mensal</th><td>{fmtMoney(s.fixedCents)}</td></tr>
-          <tr><th>Divisor nominal</th><td>{cfg.divisorHours}h (referência usada apenas como divisor)</td></tr>
-          <tr><th>Valor da hora adicional</th><td>{fmtRate(report.hourlyRate)}</td></tr>
-          <tr><th>Fórmula</th><td>{fmtMoney(cfg.monthlyFeeCents)} ÷ {cfg.divisorHours} = hora adicional; adicionais = segundos adicionais ÷ 3.600 × hora adicional (arredondamento só no total)</td></tr>
-        </tbody></table>
+      <ReportView report={report} />
+      {sent && <SendDialog sent={sent} to={profile.approverEmail ?? ''} cc={profile.ccEmails ?? ''} month={month} onClose={() => setSent(null)} />}
+    </div>
+  );
+}
 
-        <h3>Registros por dia</h3>
-        <div className="table-wrap"><table className="grid-table">
-          <thead><tr><th>Data</th><th>Tipo</th><th>Entrada</th><th>Saída</th><th>Almoço</th><th>Retorno</th><th>Outras pausas</th><th>Regular</th><th>Adicional</th></tr></thead>
-          <tbody>
-            {report.days.map((d) => (d.sessions.length ? d.sessions : [null]).map((x, i) => {
-              const ss = x?.session;
-              const lunch = ss?.breaks.filter((b) => b.kind === 'almoco') ?? [];
-              const others = ss?.breaks.filter((b) => b.kind !== 'almoco') ?? [];
-              return (
-                <tr key={d.date + i} className={x?.pending ? 'pending' : ''}>
-                  <td>{i === 0 ? `${fmtDate(d.date).slice(0, 5)} ${d.weekdayLabel.slice(0, 3)}` : ''}</td>
-                  <td>{ss ? (ss.kind === 'adicional' ? 'Adicional' : 'Jornada') : '(cont.)'}</td>
-                  <td>{ss ? hhmmRef(ss.start, d.date, tz) : ''}</td>
-                  <td>{ss ? (ss.end ? hhmmRef(ss.end, d.date, tz) : 'PENDENTE') : ''}</td>
-                  <td>{lunch.map((b) => hhmm(b.start, tz)).join(', ')}</td>
-                  <td>{lunch.map((b) => (b.end ? hhmm(b.end, tz) : '?')).join(', ')}</td>
-                  <td>{others.map((b) => `${hhmm(b.start, tz)}–${b.end ? hhmm(b.end, tz) : '?'}`).join(', ')}</td>
-                  <td>{i === 0 ? fmtDuration(d.regularSeconds) : ''}</td>
-                  <td>{i === 0 ? fmtDuration(d.additionalSeconds) : ''}</td>
-                </tr>
-              );
-            }))}
-          </tbody>
-        </table></div>
+function downloadBlob(name: string, blob: Blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
 
-        <h3>Períodos adicionais</h3>
-        {report.additionalPeriods.length === 0 ? <p className="muted">Nenhum período adicional.</p> : (
-          <div className="table-wrap"><table className="grid-table">
-            <thead><tr><th>Data</th><th>Período</th><th>Duração</th><th>Horas dec.</th><th>Observações</th></tr></thead>
-            <tbody>{report.additionalPeriods.map((p, i) => (
-              <tr key={i}><td>{fmtDate(p.date).slice(0, 5)}</td><td>{hhmm(p.start, tz)}–{hhmm(p.end, tz)}</td><td>{fmtDuration(p.seconds)}</td><td>{fmtDecimalHours(p.seconds)}</td><td>{p.note}</td></tr>
-            ))}</tbody>
-          </table></div>
-        )}
-
-        <h3>Totais</h3>
-        <table className="kv"><tbody>
-          <tr><th>Horas regulares</th><td>{fmtDuration(s.regularSeconds)}</td></tr>
-          <tr><th>Horas adicionais</th><td>{fmtDuration(s.additionalSeconds)} ({fmtDecimalHours(s.additionalSeconds)} h decimais)</td></tr>
-          <tr><th>Valor dos adicionais</th><td>{fmtMoney(s.additionalCents)}</td></tr>
-          <tr><th>Valor fixo mensal</th><td>{fmtMoney(s.fixedCents)}</td></tr>
-          <tr className="total"><th>Total previsto a receber</th><td>{fmtMoney(s.totalCents)}</td></tr>
-          <tr><th>Registros pendentes</th><td>{report.pending.length ? report.pending.map((p) => fmtDate(localDate(p.start, tz))).join(', ') : 'nenhum'}</td></tr>
-        </tbody></table>
-        <p className="muted small">Cálculo conforme parâmetros contratuais configurados no aplicativo; não constitui validação jurídica.</p>
-      </article>
+function SendDialog({ sent, to, cc, month, onClose }: { sent: Sent; to: string; cc: string; month: string; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const files = [new File([sent.pdf], `jornada-${month}.pdf`, { type: 'application/pdf' }), new File([sent.csv], `jornada-${month}.csv`, { type: 'text/csv' })];
+  const canShareFiles = typeof navigator.canShare === 'function' && navigator.canShare({ files });
+  return (
+    <div className="modal" role="dialog" aria-modal="true">
+      <div className="modal-body card">
+        <h3>Pedido de aprovação criado</h3>
+        <p className="small">O link abaixo vale para este envio. O aprovador não precisa de conta. Agora envie pelo seu e-mail:</p>
+        <ol className="small">
+          <li><strong>Abra o e-mail</strong> já preenchido para <em>{to}</em>{cc ? <> (cópia: {cc})</> : null}.</li>
+          <li><strong>Anexe</strong> o PDF e o CSV: {canShareFiles ? 'no celular use “Compartilhar arquivos”;' : ''} no PC use “Baixar arquivos” e anexe.</li>
+        </ol>
+        <div className="actions">
+          <a className="button primary" href={mailtoUrl(to, cc, sent.subject, sent.body)}>Abrir e-mail</a>
+          {canShareFiles && <button onClick={() => navigator.share({ files, title: sent.subject, text: sent.body }).catch(() => {})}>Compartilhar arquivos</button>}
+          <button onClick={() => { downloadBlob(files[0].name, files[0]); downloadBlob(files[1].name, files[1]); }}>Baixar arquivos</button>
+          <button onClick={() => navigator.clipboard.writeText(sent.link).then(() => setCopied(true))}>{copied ? 'Link copiado' : 'Copiar link'}</button>
+        </div>
+        <label>Link de aprovação<input readOnly value={sent.link} onFocus={(e) => e.target.select()} /></label>
+        <details><summary className="small">Ver texto do e-mail</summary><pre className="email-preview">{sent.subject}{'\n\n'}{sent.body}</pre></details>
+        <button onClick={onClose}>Concluir</button>
+      </div>
     </div>
   );
 }

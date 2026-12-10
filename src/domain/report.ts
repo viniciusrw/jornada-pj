@@ -36,7 +36,8 @@ const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'jul
 
 export function monthLabel(month: string): string {
   const [y, m] = month.split('-').map(Number);
-  return `${MONTHS[m - 1]} de ${y}`;
+  const n = MONTHS[m - 1];
+  return `${n[0].toUpperCase()}${n.slice(1)} de ${y}`;
 }
 
 export function hhmm(ms: number, tz: string, withSeconds = false): string {

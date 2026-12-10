@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { SettingsVersion, WorkSession } from '../domain/types';
 import { RepoError } from './repo';
-import type { AppData, AuditEntry, AuthUser, BreakInsert, BreakPatch, Closure, MonthSnapshot, Profile, Repo, SessionInsert, SessionPatch } from './repo';
+import type { AppData, ApprovalRequest, AuditEntry, AuthUser, BreakInsert, BreakPatch, Closure, MonthSnapshot, Profile, PublicApproval, Repo, SessionInsert, SessionPatch } from './repo';
 
 const iso = (ms: number | null | undefined) => (ms == null ? null : new Date(ms).toISOString());
 const ms = (s: string | null) => (s == null ? null : Date.parse(s));
@@ -44,14 +44,20 @@ export class SupabaseRepo implements Repo {
   async signOut() { await this.sb.auth.signOut(); }
 
   async load(): Promise<AppData> {
-    const [sess, brk, set, prof, clo] = await Promise.all([
+    const [sess, brk, set, prof, clo, apr] = await Promise.all([
       this.sb.from('work_sessions').select('*').is('deleted_at', null).order('started_at'),
       this.sb.from('breaks').select('*').is('deleted_at', null).order('started_at'),
       this.sb.from('settings_versions').select('*').order('effective_from'),
       this.sb.from('profiles').select('*').maybeSingle(),
       this.sb.from('month_closures').select('*'),
+      this.sb.from('approval_requests').select('id,month,status,approver_name,approver_email,sent_at,decided_at,decider_name,decision_comment').order('sent_at', { ascending: false }),
     ]);
     for (const r of [sess, brk, set, prof, clo]) if (r.error) friendly(r.error);
+    // aprovação é opcional (migração 002): sem a tabela, o restante do app continua funcionando
+    const approvals: ApprovalRequest[] = apr.error ? [] : (apr.data || []).map((r) => ({
+      id: r.id, month: r.month, status: r.status, approverName: r.approver_name, approverEmail: r.approver_email,
+      sentAt: Date.parse(r.sent_at), decidedAt: ms(r.decided_at), deciderName: r.decider_name, decisionComment: r.decision_comment,
+    }));
     const byId = new Map<string, WorkSession>();
     const sessions: WorkSession[] = (sess.data || []).map((r) => {
       const s: WorkSession = { id: r.id, kind: r.kind, start: ms(r.started_at)!, end: ms(r.ended_at), note: r.note ?? undefined, breaks: [] };
@@ -65,17 +71,21 @@ export class SupabaseRepo implements Repo {
       id: r.id, effectiveFrom: r.effective_from, monthlyFeeCents: Number(r.monthly_fee_cents),
       divisorHours: Number(r.divisor_hours), timezone: r.timezone, schedule: r.schedule,
     }));
-    const profile: Profile = { professionalName: prof.data?.professional_name ?? '', clientName: prof.data?.client_name ?? '' };
+    const profile: Profile = {
+      professionalName: prof.data?.professional_name ?? '', clientName: prof.data?.client_name ?? '',
+      approverName: prof.data?.approver_name ?? '', approverEmail: prof.data?.approver_email ?? '', ccEmails: prof.data?.cc_emails ?? '',
+      emailSubject: prof.data?.email_subject ?? '', emailBody: prof.data?.email_body ?? '',
+    };
     const closures: Closure[] = (clo.data || []).map((r) => ({
       month: r.month, status: r.status, snapshot: r.snapshot as MonthSnapshot | null,
       closedAt: ms(r.closed_at), reopenedAt: ms(r.reopened_at), reopenReason: r.reopen_reason,
     }));
-    return { sessions, settings, profile, closures };
+    return { sessions, settings, profile, closures, approvals };
   }
 
   subscribe(onChange: () => void) {
     const ch = this.sb.channel('sync-' + Math.random().toString(36).slice(2));
-    for (const table of ['work_sessions', 'breaks', 'settings_versions', 'month_closures', 'profiles']) {
+    for (const table of ['work_sessions', 'breaks', 'settings_versions', 'month_closures', 'profiles', 'approval_requests']) {
       ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => onChange());
     }
     ch.subscribe();
@@ -139,7 +149,12 @@ export class SupabaseRepo implements Repo {
   }
   async saveProfile(p: Profile) {
     const user = await this.currentUser();
-    const { error } = await this.sb.from('profiles').upsert({ user_id: user?.id, professional_name: p.professionalName, client_name: p.clientName });
+    const row: Record<string, unknown> = { user_id: user?.id, professional_name: p.professionalName, client_name: p.clientName };
+    if (p.approverName !== undefined) Object.assign(row, {
+      approver_name: p.approverName ?? '', approver_email: p.approverEmail ?? '', cc_emails: p.ccEmails ?? '',
+      email_subject: p.emailSubject ?? '', email_body: p.emailBody ?? '',
+    });
+    const { error } = await this.sb.from('profiles').upsert(row);
     if (error) friendly(error);
   }
   async closeMonth(month: string, snapshot: MonthSnapshot) {
@@ -158,5 +173,33 @@ export class SupabaseRepo implements Repo {
       id: String(r.id), entity: r.entity, entityId: r.entity_id, action: r.action,
       oldData: r.old_data, newData: r.new_data, reason: r.reason, changedAt: Date.parse(r.changed_at),
     }));
+  }
+
+  async createApproval(month: string, tokenHash: string, snapshot: MonthSnapshot, approverName: string, approverEmail: string) {
+    const { error } = await this.sb.from('approval_requests').insert({ month, token_hash: tokenHash, snapshot, approver_name: approverName, approver_email: approverEmail });
+    if (error?.message.includes('approval_requests_one_pending')) throw new RepoError('Já existe um envio pendente para este mês. Cancele-o antes de reenviar.');
+    if (error) friendly(error);
+  }
+  async cancelApproval(id: string) {
+    const { error } = await this.sb.from('approval_requests').update({ status: 'cancelado', decision_comment: 'Cancelado pelo profissional' }).eq('id', id);
+    if (error) friendly(error);
+  }
+  private mapPublic(d: Record<string, unknown> | null): PublicApproval | null {
+    if (!d) return null;
+    return {
+      month: d.month as string, status: d.status as PublicApproval['status'], snapshot: d.snapshot as MonthSnapshot,
+      sentAt: Date.parse(d.sent_at as string), decidedAt: ms(d.decided_at as string | null), deciderName: d.decider_name as string | null,
+      decisionComment: d.decision_comment as string | null, approverName: d.approver_name as string | null,
+    };
+  }
+  async getApproval(token: string) {
+    const { data, error } = await this.sb.rpc('get_approval', { p_token: token });
+    if (error) friendly(error);
+    return this.mapPublic(data);
+  }
+  async decideApproval(token: string, decision: 'aprovado' | 'ajuste_solicitado', name: string, comment: string) {
+    const { data, error } = await this.sb.rpc('decide_approval', { p_token: token, p_decision: decision, p_name: name, p_comment: comment });
+    if (error) friendly(error);
+    return this.mapPublic(data);
   }
 }
