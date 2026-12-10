@@ -154,7 +154,12 @@ export class SupabaseRepo implements Repo {
       approver_name: p.approverName ?? '', approver_email: p.approverEmail ?? '', cc_emails: p.ccEmails ?? '',
       email_subject: p.emailSubject ?? '', email_body: p.emailBody ?? '',
     });
-    const { error } = await this.sb.from('profiles').upsert(row);
+    let { error } = await this.sb.from('profiles').upsert(row);
+    if (error && /approver_|cc_emails|email_(subject|body)/.test(error.message)) {
+      // banco ainda sem a migração 002: salva só nome e cliente
+      ({ error } = await this.sb.from('profiles').upsert({ user_id: user?.id, professional_name: p.professionalName, client_name: p.clientName }));
+      if (!error && p.approverEmail) throw new RepoError('Perfil salvo, mas os dados de aprovação exigem rodar a migração 002_aprovacao.sql no Supabase.');
+    }
     if (error) friendly(error);
   }
   async closeMonth(month: string, snapshot: MonthSnapshot) {
