@@ -9,17 +9,18 @@ import { fromInput, toInput } from './util';
 interface DraftBreak { id: string; isNew: boolean; kind: BreakKind; start: string; end: string; note: string; deleted: boolean; orig?: Break }
 
 /** Edição/inclusão manual de uma sessão com suas pausas. Exige motivo. */
-export function SessionEditor({ app, session, defaultDate, onClose }: { app: AppApi; session?: WorkSession; defaultDate?: string; onClose: () => void }) {
+export function SessionEditor({ app, session, defaultDate, defaultKind = 'jornada', onClose }: { app: AppApi; session?: WorkSession; defaultDate?: string; defaultKind?: SessionKind; onClose: () => void }) {
+  const extra = !session && defaultKind === 'adicional';
   const tz = app.versions[0].timezone;
   const isNew = !session;
-  const [kind, setKind] = useState<SessionKind>(session?.kind ?? 'jornada');
-  const [start, setStart] = useState(session ? toInput(session.start, tz) : `${defaultDate}T08:30:00`);
-  const [end, setEnd] = useState(session ? toInput(session.end, tz) : `${defaultDate}T18:00:00`);
+  const [kind, setKind] = useState<SessionKind>(session?.kind ?? defaultKind);
+  const [start, setStart] = useState(session ? toInput(session.start, tz) : `${defaultDate}T${extra ? '19:00' : '08:30'}:00`);
+  const [end, setEnd] = useState(session ? toInput(session.end, tz) : `${defaultDate}T${extra ? '21:00' : '18:00'}:00`);
   const [note, setNote] = useState(session?.note ?? '');
   const [reason, setReason] = useState('');
   const [breaks, setBreaks] = useState<DraftBreak[]>(() =>
     session ? session.breaks.map((b) => ({ id: b.id, isNew: false, kind: b.kind, start: toInput(b.start, tz), end: toInput(b.end, tz), note: b.note ?? '', deleted: false, orig: b }))
-      : [{ id: newId(), isNew: true, kind: 'almoco', start: `${defaultDate}T12:00:00`, end: `${defaultDate}T13:30:00`, note: '', deleted: false }]);
+      : extra ? [] : [{ id: newId(), isNew: true, kind: 'almoco', start: `${defaultDate}T12:00:00`, end: `${defaultDate}T13:30:00`, note: '', deleted: false }]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -57,7 +58,8 @@ export function SessionEditor({ app, session, defaultDate, onClose }: { app: App
   return (
     <div className="modal" role="dialog" aria-modal="true">
       <div className="modal-body card">
-        <h3>{isNew ? 'Incluir registro esquecido' : 'Corrigir registro'}</h3>
+        <h3>{isNew ? (extra ? 'Incluir atividade adicional' : 'Incluir jornada esquecida') : 'Corrigir registro'}</h3>
+        {!isNew && <p className="muted small">Isto altera este registro. Para acrescentar outro período no mesmo dia (ex.: atividade adicional), feche e use “+ Atividade adicional”.</p>}
         <label>Tipo
           <select value={kind} onChange={(e) => setKind(e.target.value as SessionKind)}>
             <option value="jornada">Jornada</option><option value="adicional">Atividade adicional</option>

@@ -48,7 +48,7 @@ step('cenário 1h30 adicional → R$ 16.142,86');
 // inclusão manual exige motivo
 await page.getByRole('button', { name: /Histórico/ }).click();
 await page.locator('.cal-day', { hasText: /^5/ }).first().click(); // sábado 05/12
-await page.getByRole('button', { name: '+ Incluir registro esquecido' }).click();
+await page.getByRole('button', { name: '+ Jornada' }).click();
 await page.getByRole('button', { name: 'remover' }).click();
 await page.getByRole('button', { name: 'Salvar' }).click();
 await page.getByText('Informe o motivo').waitFor(); step('inclusão sem motivo bloqueada');
@@ -61,25 +61,39 @@ await page.locator('.modal').waitFor({ state: 'detached' });
 await page.getByText('09:00–12:00 adicional (3h00)').waitFor(); step('sábado 09h–12h incluído como 3h adicionais');
 
 // sobreposição bloqueada
-await page.getByRole('button', { name: '+ Incluir registro esquecido' }).click();
+await page.getByRole('button', { name: '+ Atividade adicional' }).click();
 await inputs.nth(0).fill('2026-12-05T11:00');
 await inputs.nth(1).fill('2026-12-05T13:00');
-await page.getByRole('button', { name: 'remover' }).click();
 await page.getByPlaceholder('Ex.: esqueci de registrar a saída').fill('teste');
 await page.getByRole('button', { name: 'Salvar' }).click();
 await page.getByText('sobrepõe').waitFor(); step('sobreposição bloqueada');
 await page.getByRole('button', { name: 'Cancelar' }).click();
 
+// jornada e atividade adicional no mesmo dia (seg 30/11 não; usa ter 01/12)
+await page.locator('.cal-day', { hasText: /^1(?!\d)/ }).first().click();
+await page.getByRole('button', { name: '+ Jornada' }).click();
+await page.getByPlaceholder('Ex.: esqueci de registrar a saída').fill('Esqueci');
+await page.getByRole('button', { name: 'Salvar' }).click();
+await page.locator('.modal').waitFor({ state: 'detached' });
+await page.getByRole('button', { name: '+ Atividade adicional' }).click();
+await page.getByPlaceholder('Ex.: esqueci de registrar a saída').fill('Esqueci');
+await page.getByRole('button', { name: 'Salvar' }).click();
+await page.locator('.modal').waitFor({ state: 'detached' });
+await page.getByText('19:00–21:00 adicional (2h00)').waitFor();
+await page.getByText('08:30–12:00 regular (3h30)').waitFor(); step('jornada + adicional no mesmo dia');
+
 // relatório, fechamento e reabertura
 await page.getByRole('button', { name: /Relatório/ }).click();
 await page.getByText('Total previsto a receber').waitFor();
 const total = await page.locator('tr.total td').innerText();
-if (!total.includes('16.428,57')) throw new Error('total relatório: ' + total); // 4h30 adicionais
-step('relatório: 4h30 adicionais → R$ 16.428,57');
+if (!total.includes('16.619,05')) throw new Error('total relatório: ' + total); // 6h30 adicionais
+const rowsTxt = await page.locator('.grid-table').first().innerText();
+if (!/01\/12 ter\s+Jornada/.test(rowsTxt) || !/Adicional\s+19:00/.test(rowsTxt)) throw new Error('linhas do dia 01: ' + rowsTxt);
+step('relatório: dia 01 com jornada e adicional; 6h30 adicionais → R$ 16.619,05');
 await page.getByRole('button', { name: 'Fechar mês' }).click();
 await page.getByText('Mês fechado em').waitFor(); step('mês fechado');
 await page.getByRole('button', { name: /Histórico/ }).click();
-if (await page.getByRole('button', { name: '+ Incluir registro esquecido' }).count()) throw new Error('mês fechado permite inclusão');
+if (await page.getByRole('button', { name: '+ Jornada' }).count()) throw new Error('mês fechado permite inclusão');
 step('mês fechado bloqueia edição');
 await page.getByRole('button', { name: /Relatório/ }).click();
 await page.getByRole('button', { name: 'Reabrir mês' }).click();

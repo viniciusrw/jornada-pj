@@ -16,7 +16,7 @@ export function History({ app }: { app: AppApi }) {
   const tz = app.versions[0].timezone;
   const [month, setMonth] = useState(() => currentMonth(now, tz));
   const [selected, setSelected] = useState<string>(() => localDate(now, tz));
-  const [editing, setEditing] = useState<WorkSession | 'new' | null>(null);
+  const [editing, setEditing] = useState<WorkSession | 'jornada' | 'adicional' | null>(null);
   const [auditFor, setAuditFor] = useState<string | null>(null);
   const summary = useMemo(() => summarizeMonth(month, app.sessions, app.versions), [month, app.sessions, app.versions]);
   const closure = app.data?.closures.find((c) => c.month === month);
@@ -58,7 +58,7 @@ export function History({ app }: { app: AppApi }) {
       <section className="card">
         <div className="row-between">
           <h3>{fmtDate(selected)}</h3>
-          {!closed && <button onClick={() => setEditing('new')}>+ Incluir registro esquecido</button>}
+          {!closed && <div className="actions" style={{ marginTop: 0 }}><button onClick={() => setEditing('jornada')}>+ Jornada</button><button onClick={() => setEditing('adicional')}>+ Atividade adicional</button></div>}
         </div>
         {daySessions.length === 0 && <p className="muted">Sem registros.</p>}
         {daySessions.map((s) => {
@@ -80,7 +80,7 @@ export function History({ app }: { app: AppApi }) {
           );
         })}
       </section>
-      {editing && <SessionEditor app={app} session={editing === 'new' ? undefined : editing} defaultDate={selected} onClose={() => setEditing(null)} />}
+      {editing && <SessionEditor app={app} session={typeof editing === 'string' ? undefined : editing} defaultKind={typeof editing === 'string' ? editing : undefined} defaultDate={selected} onClose={() => setEditing(null)} />}
       {auditFor && <AuditDialog entityIds={[auditFor, ...(app.sessions.find((s) => s.id === auditFor)?.breaks.map((b) => b.id) ?? [])]} tz={tz} onClose={() => setAuditFor(null)} />}
     </div>
   );
