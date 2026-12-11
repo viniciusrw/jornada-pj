@@ -165,6 +165,7 @@ export function bankLines(r: MonthReport): Array<[string, string]> {
     ['Horas do mês para o banco', `${fmtDuration(b.creditSeconds)} (${fmtDecimalHours(b.creditSeconds)} h)`],
   ];
   if (b.redeemSeconds > 0) out.push(['Horas resgatadas do banco', `${fmtDuration(b.redeemSeconds)} · ${fmtMoney(b.redeemCents)} (${b.redeemPieces.map((p) => `${fmtDuration(p.seconds)} de ${p.origin.length === 7 ? monthLabel(p.origin) : fmtDate(p.origin)}`).join('; ')}, valor do mês de origem)`]);
+  if ((b.deductSeconds ?? 0) > 0) out.push(['Faltas da carga diária abatidas do banco', `${fmtDuration(b.deductSeconds)} (não altera o valor pago)`]);
   out.push(['Saldo do banco de horas', `${fmtDuration(b.balanceBefore)} antes → ${fmtDuration(b.balanceAfter)} depois`]);
   return out;
 }

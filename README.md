@@ -9,8 +9,10 @@ Funciona no PC e no celular, com uma única conta e dados sincronizados (Supabas
 * Hora adicional = valor mensal ÷ divisor nominal (168h). As 168h são **só divisor**, não meta.
 * Faixas sugeridas: seg–sex, 08h30–12h e 13h30–18h (fuso America/Sao_Paulo). A soma delas define a **carga diária** (8h).
 * Regra de carga diária (padrão desde a v1.6.0): em dia útil, até 8h trabalhadas contam como regular, em qualquer horário;
-  o que passar de 8h é adicional. Ex.: 8h38 no dia = 8h regular + 38min adicional. Dia com menos de 8h fica todo regular, sem desconto.
-  Fins de semana e feriados são todo adicionais. Registros de "atividade adicional" são sempre adicionais (configurável na vigência).
+  o que passar de 8h é adicional. Ex.: 8h38 no dia = 8h regular + 38min adicional. Registros de "atividade adicional" também
+  completam primeiro as 8h do dia (opção na vigência para tratá-los sempre como adicionais). Fins de semana e feriados são todo adicionais.
+* Dia útil com registro e menos de 8h: a falta nunca reduz o pagamento. No fechamento, se houver saldo no banco de horas,
+  ela é abatida do banco (valor sugerido = falta do mês limitada ao saldo, editável). Dias sem nenhum registro não são presumidos como falta.
   Cada segundo é classificado uma única vez; o excedente é marcado no fim do dia (primeiro o tempo fora das faixas).
 * Regra antiga "pelo horário das faixas" continua disponível por vigência: dentro da faixa = regular; fora = adicional.
 * Pausas registradas (almoço e outras) não são trabalho. Não há compensação entre adicionais e ausências.

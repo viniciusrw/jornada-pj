@@ -14,7 +14,7 @@ export interface SettingsVersion {
    * Ausente = 'faixas' (vigências e fechamentos antigos).
    */
   rule?: 'faixas' | 'diaria';
-  /** Na regra diária: atividade adicional (sessão iniciada como adicional) é sempre extra e não completa a carga. Padrão: true. */
+  /** Na regra diária: atividade adicional (sessão iniciada como adicional) é sempre extra e não completa a carga. Padrão: false (completa a carga primeiro). */
   extraAlwaysAdditional?: boolean;
   /** Feriados (data → nome) em que não há faixa regular: todo trabalho é adicional. Anexado pelo app. */
   holidays?: Record<string, string>;
@@ -54,7 +54,7 @@ export interface Segment {
 export const DEFAULT_SETTINGS: SettingsVersion = {
   effectiveFrom: '2000-01-01',
   rule: 'diaria',
-  extraAlwaysAdditional: true,
+  extraAlwaysAdditional: false,
   monthlyFeeCents: 1_600_000,
   divisorHours: 168,
   timezone: 'America/Sao_Paulo',

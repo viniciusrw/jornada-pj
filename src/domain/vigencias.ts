@@ -5,7 +5,7 @@ import { addDays } from './time';
 export function sameParams(a: SettingsVersion, b: SettingsVersion): boolean {
   return a.monthlyFeeCents === b.monthlyFeeCents && a.divisorHours === b.divisorHours && a.timezone === b.timezone
     && JSON.stringify(a.schedule) === JSON.stringify(b.schedule)
-    && (a.rule ?? 'faixas') === (b.rule ?? 'faixas') && (a.extraAlwaysAdditional !== false) === (b.extraAlwaysAdditional !== false);
+    && (a.rule ?? 'faixas') === (b.rule ?? 'faixas') && (a.extraAlwaysAdditional === true) === (b.extraAlwaysAdditional === true);
 }
 
 const sorted = (vs: SettingsVersion[]) => [...vs].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));

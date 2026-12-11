@@ -43,6 +43,7 @@ export function Settings({ app }: { app: AppApi }) {
     ...closedBank.flatMap((c) => [
       ...(c.creditSeconds ? [{ key: c.month + '-99', label: `Crédito do fechamento de ${monthLabel(c.month)}`, seconds: c.creditSeconds }] : []),
       ...(c.redeemSeconds ? [{ key: c.month + '-98', label: `Resgate pago em ${monthLabel(c.month)}`, seconds: -c.redeemSeconds }] : []),
+      ...(c.deductSeconds ? [{ key: c.month + '-99d', label: `Faltas da carga diária em ${monthLabel(c.month)}`, seconds: -c.deductSeconds }] : []),
     ]),
     ...adjustments.map((a) => ({ key: a.date, label: `Ajuste manual em ${fmtDate(a.date)}: ${a.reason}`, seconds: a.seconds })),
   ].sort((a, b) => b.key.localeCompare(a.key));
@@ -206,7 +207,7 @@ export function Settings({ app }: { app: AppApi }) {
           </label>
         </div>
         {(draft.rule ?? 'faixas') === 'diaria' && (
-          <label className="check"><input type="checkbox" checked={draft.extraAlwaysAdditional !== false} onChange={(e) => setDraft({ ...draft, extraAlwaysAdditional: e.target.checked })} /> Registro de “atividade adicional” é sempre adicional (não completa a carga do dia)</label>
+          <label className="check"><input type="checkbox" checked={draft.extraAlwaysAdditional === true} onChange={(e) => setDraft({ ...draft, extraAlwaysAdditional: e.target.checked })} /> Registro de “atividade adicional” é sempre adicional (não completa a carga do dia)</label>
         )}
         <p className="muted small">{ruleText(draft)}</p>
         <h4>{(draft.rule ?? 'faixas') === 'diaria' ? 'Dias e faixas sugeridas (definem a carga de cada dia)' : 'Dias e faixas regulares'}</h4>
@@ -261,7 +262,7 @@ function ruleText(v: SettingsVersion): string {
   const work = loads.filter((m) => m > 0);
   const same = work.length > 0 && work.every((m) => m === work[0]);
   const carga = same ? `${fmtMin(work[0])} por dia útil` : 'a soma das faixas de cada dia';
-  return `Regra: carga diária. Até ${carga} conta como regular, em qualquer horário; o que passar disso é adicional. Fins de semana e feriados são adicionais. Dia com menos horas não gera desconto.`;
+  return `Regra: carga diária. Até ${carga} conta como regular, em qualquer horário; o que passar disso é adicional. Fins de semana e feriados são adicionais. Dia com menos horas não gera desconto: no fechamento a falta é abatida do banco de horas, se houver saldo.`;
 }
 function toMin(hhmm: string) { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; }
 function fmtMin(m: number) { return `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`; }

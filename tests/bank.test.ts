@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { summarizeMonth, classifyAll } from '../src/domain/calc';
-import { applyBank, balanceBefore, currentBalance, lotsBefore, validateChoice, FULL } from '../src/domain/bank';
+import { applyBank, balanceBefore, checkTimeline, currentBalance, lotsBefore, monthShortfall, validateChoice, FULL } from '../src/domain/bank';
 import type { ClosedBankMonth } from '../src/domain/bank';
 import { DEFAULT_SETTINGS } from '../src/domain/types';
 import type { WorkSession } from '../src/domain/types';
@@ -61,5 +61,31 @@ describe('Banco de horas', () => {
     expect(validateChoice({ paidPercent: 100, redeemSeconds: 3601 }, 3600)).toMatch(/maior que o saldo/);
     expect(validateChoice({ paidPercent: 50, redeemSeconds: 3600 }, 3600)).toBeNull();
     expect(currentBalance([{ month: '2026-12', creditSeconds: 5 * H, redeemSeconds: 0, creditRate: null }, { month: '2027-01', creditSeconds: 0, redeemSeconds: H, creditRate: null }], [{ date: '2027-02-05', seconds: -H, reason: 'acerto' }], V)).toBe(3 * H);
+  });
+  it('faltas da carga diária: abatidas do banco, nunca do pagamento', () => {
+    // seg 07/12: 7h (falta 1h); ter 08/12: 9h (1h adicional); qua 09/12: sem registro (não conta)
+    const s: WorkSession[] = [
+      { id: 'a', kind: 'jornada', start: at('2026-12-07', '08:30'), end: at('2026-12-07', '15:30'), breaks: [] },
+      { id: 'b', kind: 'jornada', start: at('2026-12-08', '08:00'), end: at('2026-12-08', '17:00'), breaks: [] },
+    ];
+    const { summary, segs } = month(s);
+    const sf = monthShortfall(summary, V);
+    expect(sf.seconds).toBe(H); expect(sf.days.map((d) => d.date)).toEqual(['2026-12-07']);
+    // 100% pago e banco vazio: nada a abater, total = fixo + 1h
+    expect(validateChoice({ paidPercent: 100, redeemSeconds: 0, deductSeconds: H }, 0, 0)).toMatch(/maior que o saldo/);
+    const full = applyBank(summary, segs, V, { paidPercent: 100, redeemSeconds: 0, deductSeconds: 0 }, []);
+    expect(full.totalCents).toBe(1_600_000 + 9524);
+    // com 3h no banco: abate 1h, pagamento igual
+    const lots = lotsBefore([{ month: '2026-11', creditSeconds: 3 * H, redeemSeconds: 0, creditRate: null }], [], V, '2026-12');
+    const r = applyBank(summary, segs, V, { paidPercent: 100, redeemSeconds: 0, deductSeconds: H }, lots);
+    expect(r.deductSeconds).toBe(H); expect(r.totalCents).toBe(full.totalCents); expect(r.balanceAfter).toBe(2 * H);
+    // 0% pago: a 1h do mês vai ao banco e pode cobrir a falta do próprio mês
+    expect(validateChoice({ paidPercent: 0, redeemSeconds: 0, deductSeconds: H }, 0, H)).toBeNull();
+    const z = applyBank(summary, segs, V, { paidPercent: 0, redeemSeconds: 0, deductSeconds: H }, []);
+    expect(z.balanceAfter).toBe(0); expect(z.totalCents).toBe(1_600_000);
+    const closed: ClosedBankMonth[] = [{ month: '2026-12', creditSeconds: H, redeemSeconds: 0, creditRate: z.creditRate, deductSeconds: H }];
+    expect(checkTimeline(closed, [])).toBeNull();
+    expect(currentBalance(closed, [], V)).toBe(0);
+    expect(checkTimeline([{ ...closed[0], deductSeconds: 2 * H }], [])).toMatch(/negativo/);
   });
 });

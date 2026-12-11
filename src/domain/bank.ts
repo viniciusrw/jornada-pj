@@ -1,7 +1,8 @@
 // Banco de horas: divisão das horas adicionais do mês entre pagamento e saldo.
 // Cada hora creditada guarda o valor da hora do mês de origem; resgates consomem as mais antigas primeiro (PEPS).
 import type { MonthSummary } from './calc';
-import { additionalValue, roundHalfUp, settingsFor } from './calc';
+import { additionalValue, dailyQuota, roundHalfUp, settingsFor } from './calc';
+import { daysOfMonth } from './time';
 import type { Segment, SettingsVersion } from './types';
 
 /** Fração exata em centavos por segundo, serializável (strings). */
@@ -10,10 +11,11 @@ export interface Rate { num: string; den: string }
 export interface BankChoice {
   paidPercent: number;     // 0–100 das horas adicionais do mês pagas no próprio mês
   redeemSeconds: number;   // segundos resgatados do saldo e pagos neste mês
+  deductSeconds?: number;  // horas que faltaram para a carga diária, abatidas do saldo (não mexe no pagamento)
 }
 
 /** Dados de um mês fechado relevantes ao banco. */
-export interface ClosedBankMonth { month: string; creditSeconds: number; redeemSeconds: number; creditRate: Rate | null }
+export interface ClosedBankMonth { month: string; creditSeconds: number; redeemSeconds: number; creditRate: Rate | null; deductSeconds?: number }
 export interface BankAdjustment { id?: string; date: string; seconds: number; reason: string; rate?: Rate | null }
 
 export interface Lot { origin: string; seconds: number; rate: Rate }
@@ -28,6 +30,8 @@ export interface BankResult {
   creditRate: Rate | null;
   redeemSeconds: number;
   redeemPieces: RedeemPiece[];
+  deductSeconds: number;
+  deductPieces: RedeemPiece[];
   balanceBefore: number;
   balanceAfter: number;
   paidCents: number;
@@ -56,6 +60,7 @@ function events(closed: ClosedBankMonth[], adjustments: BankAdjustment[], versio
   for (const c of closed) {
     if (c.redeemSeconds > 0) ev.push({ key: `${c.month}-98`, kind: 'take', seconds: c.redeemSeconds });
     if (c.creditSeconds > 0) ev.push({ key: `${c.month}-99`, kind: 'lot', lot: { origin: c.month, seconds: c.creditSeconds, rate: c.creditRate ?? rateAt(`${c.month}-01`, versions) } });
+    if ((c.deductSeconds ?? 0) > 0) ev.push({ key: `${c.month}-99d`, kind: 'take', seconds: c.deductSeconds! });
   }
   for (const a of adjustments) {
     if (a.seconds > 0) ev.push({ key: a.date, kind: 'lot', lot: { origin: a.date, seconds: a.seconds, rate: a.rate ?? rateAt(a.date, versions) } });
@@ -98,11 +103,39 @@ export function currentBalance(closed: ClosedBankMonth[], adjustments: BankAdjus
   return sumLots(lotsBefore(closed, adjustments, versions));
 }
 
-export function validateChoice(choice: BankChoice, balance: number): string | null {
+/** Saldo disponível para abater faltas: saldo anterior − resgate + horas creditadas no próprio mês. */
+export function deductAvailable(balance: number, redeemSeconds: number, creditSeconds: number): number {
+  return Math.max(0, balance - redeemSeconds + creditSeconds);
+}
+
+export function validateChoice(choice: BankChoice, balance: number, creditSeconds = 0): string | null {
   if (!(choice.paidPercent >= 0 && choice.paidPercent <= 100)) return 'O percentual pago deve estar entre 0% e 100%.';
   if (!Number.isInteger(choice.redeemSeconds) || choice.redeemSeconds < 0) return 'Horas resgatadas inválidas.';
   if (choice.redeemSeconds > Math.max(0, balance)) return 'O resgate é maior que o saldo disponível no banco de horas.';
+  const d = choice.deductSeconds ?? 0;
+  if (!Number.isInteger(d) || d < 0) return 'Horas a abater inválidas.';
+  if (d > deductAvailable(balance, choice.redeemSeconds, creditSeconds)) return 'O abatimento é maior que o saldo do banco de horas.';
   return null;
+}
+
+export interface ShortDay { date: string; quota: number; regular: number; missing: number }
+
+/**
+ * Dias úteis do mês (com carga > 0) em que o regular ficou abaixo da carga diária.
+ * Só dias com algum registro entram; dias sem registro (folgas) não são presumidos.
+ * Nunca reduz o pagamento: serve só para abater do banco de horas, se houver saldo.
+ */
+export function monthShortfall(summary: MonthSummary, versions: SettingsVersion[]): { days: ShortDay[]; seconds: number } {
+  const days: ShortDay[] = [];
+  for (const date of daysOfMonth(summary.month)) {
+    const d = summary.days.find((x) => x.date === date);
+    if (!d || d.regularSeconds + d.additionalSeconds === 0) continue;
+    const cfg = settingsFor(date, versions);
+    if (cfg.rule !== 'diaria') continue;
+    const quota = dailyQuota(date, versions);
+    if (quota > 0 && d.regularSeconds < quota) days.push({ date, quota, regular: d.regularSeconds, missing: quota - d.regularSeconds });
+  }
+  return { days, seconds: days.reduce((a, x) => a + x.missing, 0) };
 }
 
 /**
@@ -136,10 +169,14 @@ export function applyBank(summary: MonthSummary, segments: Segment[], versions: 
     l.seconds -= s; left -= s; if (!l.seconds) pool.shift();
   }
   const additionalPaidCents = roundHalfUp(pNum * rDen + rNum * pDen, pDen * rDen);
+  // abatimento de faltas: depois do resgate e do crédito do mês, consome os lotes mais antigos (sem valor pago)
+  if (creditSeconds > 0 && creditRate) pool.push({ origin: summary.month, seconds: creditSeconds, rate: creditRate });
+  const deductSeconds = Math.min(choice.deductSeconds ?? 0, sumLots(pool));
+  const deductPieces = take(pool, deductSeconds);
   return {
     additionalSeconds: A, paidPercent: choice.paidPercent, paidSeconds, creditSeconds, creditRate,
-    redeemSeconds: choice.redeemSeconds, redeemPieces: pieces,
-    balanceBefore: before, balanceAfter: before + creditSeconds - choice.redeemSeconds,
+    redeemSeconds: choice.redeemSeconds, redeemPieces: pieces, deductSeconds, deductPieces,
+    balanceBefore: before, balanceAfter: before + creditSeconds - choice.redeemSeconds - deductSeconds,
     paidCents: roundHalfUp(pNum, pDen), redeemCents: roundHalfUp(rNum, rDen),
     additionalPaidCents, fullAdditionalCents: summary.additionalCents,
     totalCents: summary.fixedCents + additionalPaidCents,
@@ -152,6 +189,7 @@ export function checkTimeline(closed: ClosedBankMonth[], adjustments: BankAdjust
   for (const c of closed) {
     if (c.redeemSeconds > 0) ev.push([`${c.month}-98`, -c.redeemSeconds]);
     if (c.creditSeconds > 0) ev.push([`${c.month}-99`, c.creditSeconds]);
+    if ((c.deductSeconds ?? 0) > 0) ev.push([`${c.month}-99d`, -c.deductSeconds!]);
   }
   for (const a of adjustments) ev.push([a.date, a.seconds]);
   ev.sort((x, y) => x[0].localeCompare(y[0]) || y[1] - x[1]);

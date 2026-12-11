@@ -106,7 +106,7 @@ export function classifyAll(sessions: WorkSession[], versions: SettingsVersion[]
     const cfg = settingsFor(date, versions);
     if (cfg.rule !== 'diaria') { out.push(...list); continue; }
     const quota = dailyQuota(date, versions);
-    const extraAlways = cfg.extraAlwaysAdditional !== false;
+    const extraAlways = cfg.extraAlwaysAdditional === true;
     const counts = (g: Segment) => !(extraAlways && kindOf.get(g.sessionId) === 'adicional');
     const fixed = list.filter((g) => !counts(g)).map((g) => ({ ...g, category: 'adicional' as const }));
     let pool = list.filter(counts).sort((a, b) => a.start - b.start);

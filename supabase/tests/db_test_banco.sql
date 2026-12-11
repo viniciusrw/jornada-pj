@@ -19,6 +19,9 @@ select pg_temp.expect_error($q$update month_closures set status = 'reaberto', re
 select pg_temp.expect_error($q$insert into bank_adjustments(adj_date, seconds, reason) values ('2026-11-15', -7200, 'folga')$q$, 'ajuste negativo além do saldo bloqueado');
 select pg_temp.expect_error($q$insert into bank_adjustments(adj_date, seconds, reason) values ('2026-12-15', 3600, ' ')$q$, 'ajuste exige motivo');
 select pg_temp.expect_ok($q$insert into bank_adjustments(adj_date, seconds, reason) values ('2026-12-15', -3600, 'acerto com o cliente')$q$, 'ajuste manual com motivo');
+select pg_temp.expect_error($q$insert into month_closures(month, status, snapshot, deduct_seconds) values ('2027-01','fechado','{}', 60)$q$, 'abater falta sem saldo bloqueado');
+select pg_temp.expect_ok($q$insert into month_closures(month, status, snapshot, paid_percent, credit_seconds, deduct_seconds) values ('2027-01','fechado','{}', 0, 3600, 3600)$q$, 'falta abatida das horas creditadas no próprio mês');
+select pg_temp.expect_error($q$insert into month_closures(month, status, snapshot, deduct_seconds) values ('2027-01','fechado','{}', -1) on conflict (user_id, month) do update set deduct_seconds = -1$q$, 'abatimento negativo bloqueado');
 update bank_adjustments set seconds = 1;
 delete from bank_adjustments;
 reset role;

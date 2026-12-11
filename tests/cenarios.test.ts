@@ -20,8 +20,8 @@ const H = 3600;
 const MON = '2026-12-07';
 const SAT = '2026-12-12';
 
-function day(sessions: WorkSession[], date: string) {
-  const m = summarizeMonth(date.slice(0, 7), sessions, V);
+function day(sessions: WorkSession[], date: string, versions: SettingsVersion[] = V) {
+  const m = summarizeMonth(date.slice(0, 7), sessions, versions);
   return m.days.find((d) => d.date === date)!;
 }
 
@@ -55,12 +55,19 @@ describe('Cenários obrigatórios (seção 9)', () => {
     const d = day([sess(SAT, '09:00', '12:00')], SAT);
     expect(d.regularSeconds).toBe(0); expect(d.additionalSeconds).toBe(3 * H);
   });
-  it('7. Dia com 6h regulares e 2h noturnas → 2h adicionais, sem compensação', () => {
+  it('7. Dia com 6h regulares e 2h noturnas → regra por faixas: 2h adicionais, sem compensação', () => {
     const d = day([
       sess(MON, '08:30', '16:00', { breaks: [['12:00', '13:30']] }), // 3h30 + 2h30 = 6h
       sess(MON, '20:00', '22:00', { kind: 'adicional' }),
-    ], MON);
+    ], MON, [{ ...DEFAULT_SETTINGS, rule: 'faixas' }]);
     expect(d.regularSeconds).toBe(6 * H); expect(d.additionalSeconds).toBe(2 * H);
+  });
+  it('7b. Mesmo dia na regra de carga diária (padrão): as 2h noturnas completam as 8h', () => {
+    const d = day([
+      sess(MON, '08:30', '16:00', { breaks: [['12:00', '13:30']] }),
+      sess(MON, '20:00', '22:00', { kind: 'adicional' }),
+    ], MON);
+    expect(d.regularSeconds).toBe(8 * H); expect(d.additionalSeconds).toBe(0);
   });
   it('8. Mês com < 168h e 3h adicionais → fixo + 3h', () => {
     const s = [
@@ -102,7 +109,7 @@ describe('Regras complementares', () => {
     expect(additionalValue(segs, V).cents).toBe(14286);
   });
   it('precisão de segundos', () => {
-    const d = day([sess(MON, '18:00', '18:00:59', { kind: 'adicional' })], MON);
+    const d = day([sess(SAT, '18:00', '18:00:59')], SAT);
     expect(d.additionalSeconds).toBe(59);
   });
   it('jornada atravessando a meia-noite divide por dia (sex → sáb)', () => {
@@ -113,9 +120,9 @@ describe('Regras complementares', () => {
     expect(segs.every((x) => x.category === 'adicional')).toBe(true);
   });
   it('virada de mês distribui entre os meses', () => {
-    const s = sess('2026-11-30', '23:00', '01:00', { endDate: '2026-12-01', kind: 'adicional' });
+    const s = sess('2026-10-31', '23:00', '01:00', { endDate: '2026-11-01' }); // sáb → dom
+    expect(summarizeMonth('2026-10', [s], V).additionalSeconds).toBe(H);
     expect(summarizeMonth('2026-11', [s], V).additionalSeconds).toBe(H);
-    expect(summarizeMonth('2026-12', [s], V).additionalSeconds).toBe(H);
   });
   it('registro sem encerramento fica pendente e não soma', () => {
     const m = summarizeMonth('2026-12', [sess(MON, '08:30', null)], V);
@@ -191,13 +198,13 @@ describe('Regra de carga diária (8h por dia útil; faixas são sugestão)', () 
     expect(m.days.find((x) => x.date === tue)!.regularSeconds).toBe(3.5 * H);
     expect(m.additionalSeconds).toBe(2 * H);
   });
-  it('atividade adicional é sempre extra (padrão); nova sessão de jornada completa a carga', () => {
+  it('atividade adicional completa a carga primeiro (padrão); opção "sempre extra" mantém tudo adicional', () => {
     const base = sess(MON, '08:30', '16:00', { breaks: [['12:00', '13:30']] }); // 6h
-    expect(day([base, sess(MON, '20:00', '22:00', { kind: 'adicional' })], MON).additionalSeconds).toBe(2 * H);
-    expect(day([base, sess(MON, '20:00', '22:00', { kind: 'jornada' })], MON).additionalSeconds).toBe(0);
-    const VX = [{ ...DEFAULT_SETTINGS, extraAlwaysAdditional: false }];
+    const d = day([base, sess(MON, '20:00', '23:00', { kind: 'adicional' })], MON);
+    expect(d.regularSeconds).toBe(8 * H); expect(d.additionalSeconds).toBe(H);
+    const VX = [{ ...DEFAULT_SETTINGS, extraAlwaysAdditional: true }];
     const m = summarizeMonth('2026-12', [base, sess(MON, '20:00', '22:00', { kind: 'adicional' })], VX);
-    expect(m.additionalSeconds).toBe(0); expect(m.regularSeconds).toBe(8 * H);
+    expect(m.additionalSeconds).toBe(2 * H); expect(m.regularSeconds).toBe(6 * H);
   });
   it('regra por faixas (vigências antigas) continua disponível', () => {
     const VF = [{ ...DEFAULT_SETTINGS, rule: 'faixas' as const }];

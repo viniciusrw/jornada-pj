@@ -4,7 +4,8 @@ export interface Release { version: string; date: string; items: string[] }
 export const CHANGELOG: Release[] = [
   { version: '1.6.0', date: '2026-12-11', items: [
     'Nova regra de carga diária: as faixas 08h30–12h e 13h30–18h viram sugestão; até 8h no dia útil é regular e só o excedente é adicional.',
-    'Fim de semana, feriado e registros de "atividade adicional" continuam todo adicionais.',
+    'Registros de "atividade adicional" completam primeiro as 8h do dia; só o excedente é extra. Fim de semana e feriado continuam todo adicionais.',
+    'Fechamento: horas que faltaram para as 8h em dias trabalhados são abatidas do banco de horas, se houver saldo. Nunca reduz o valor pago.',
     'Em Ajustes, cada vigência mostra e permite escolher a regra (carga diária ou pelas faixas).',
     'Tela Hoje: valores em R$ ficam ocultos; toque no olho para mostrar ou esconder.',
   ] },

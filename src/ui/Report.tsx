@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { AppApi } from '../state/useApp';
 import { useNow } from '../state/useApp';
 import { buildReport, fmtDate, hhmm, reportToCsv } from '../domain/report';
-import { applyBank, lotsBefore, sumLots, validateChoice } from '../domain/bank';
+import { applyBank, deductAvailable, lotsBefore, monthShortfall, sumLots, validateChoice } from '../domain/bank';
 import { classifyAll } from '../domain/calc';
 import { fmtDecimalHours, fmtDuration, fmtMoney } from '../domain/format';
 import { closedBankMonths } from '../state/bank';
@@ -39,25 +39,34 @@ export function Report({ app }: { app: AppApi }) {
 
   const [pctText, setPctText] = useState<string | null>(null);
   const [redeemText, setRedeemText] = useState('');
+  const [deductText, setDeductText] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const defaultPct = profile.defaultPaidPercent ?? 100;
   const paidPercent = pctText == null ? defaultPct : Number(pctText.replace(',', '.'));
   const redeemSeconds = parseDuration(redeemText);
   const lots = useMemo(() => lotsBefore(closedBankMonths(app.data, month), app.data?.bankAdjustments ?? [], app.versions, month), [app.data, app.versions, month]);
   const available = sumLots(lots);
-  const choiceError = redeemSeconds == null ? 'Horas resgatadas inválidas (use 2:30 ou 2,5).' : validateChoice({ paidPercent, redeemSeconds }, available);
+  const base = useMemo(() => buildReport(month, app.sessions, app.versions, profile), [month, app.sessions, app.versions, profile]);
+  const shortfall = useMemo(() => monthShortfall(base.summary, app.versions), [base, app.versions]);
+  // horas que irão ao banco neste mês (mesma conta de applyBank), para saber quanto dá para abater
+  const creditPreview = base.summary.additionalSeconds - Number((2n * BigInt(base.summary.additionalSeconds) * BigInt(Math.round((Number.isFinite(paidPercent) ? paidPercent : 100) * 1000)) + 100_000n) / 200_000n);
+  const deductMax = deductAvailable(available, redeemSeconds ?? 0, Math.max(0, creditPreview));
+  const deductDefault = Math.min(shortfall.seconds, deductMax);
+  const deductSeconds = deductText == null ? deductDefault : parseDuration(deductText);
+  const choiceError = redeemSeconds == null ? 'Horas resgatadas inválidas (use 2:30 ou 2,5).'
+    : deductSeconds == null ? 'Horas a abater inválidas (use 2:30 ou 2,5).'
+    : validateChoice({ paidPercent, redeemSeconds, deductSeconds }, available, Math.max(0, creditPreview));
 
   const report = useMemo(() => {
     if (closed && closure?.snapshot) {
       const s = closure.snapshot;
       return buildReport(month, s.sessions, s.settings, s.profile, s.bank);
     }
-    const base = buildReport(month, app.sessions, app.versions, profile);
     if (choiceError) return base;
     const segs = classifyAll(app.sessions, app.versions);
-    const bank = applyBank(base.summary, segs, app.versions, { paidPercent, redeemSeconds: redeemSeconds ?? 0 }, lots);
+    const bank = applyBank(base.summary, segs, app.versions, { paidPercent, redeemSeconds: redeemSeconds ?? 0, deductSeconds: deductSeconds ?? 0 }, lots);
     return { ...base, bank };
-  }, [closed, closure, month, app.sessions, app.versions, profile, paidPercent, redeemSeconds, lots, choiceError]);
+  }, [closed, closure, month, base, app.sessions, app.versions, paidPercent, redeemSeconds, deductSeconds, lots, choiceError]);
 
   const lastDay = `${month}-${String(new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate()).padStart(2, '0')}`;
   const today = localDate(now, tz);
@@ -77,8 +86,8 @@ export function Report({ app }: { app: AppApi }) {
     };
     snapshot.totals.totalCents = report.bank.totalCents;
     const b = report.bank;
-    if (await app.actions.run(() => repo.closeMonth(month, snapshot, { paidPercent: b.paidPercent, creditSeconds: b.creditSeconds, redeemSeconds: b.redeemSeconds, creditRate: b.creditRate }))) {
-      setChecked(false); setRedeemText(''); setPctText(null);
+    if (await app.actions.run(() => repo.closeMonth(month, snapshot, { paidPercent: b.paidPercent, creditSeconds: b.creditSeconds, redeemSeconds: b.redeemSeconds, creditRate: b.creditRate, deductSeconds: b.deductSeconds }))) {
+      setChecked(false); setRedeemText(''); setPctText(null); setDeductText(null);
     }
   }
   async function reopen() {
@@ -134,11 +143,22 @@ export function Report({ app }: { app: AppApi }) {
             <label>Percentual pago neste mês (%)<input inputMode="decimal" value={pctText ?? String(defaultPct)} onChange={(e) => setPctText(e.target.value)} /></label>
             <label>Resgatar do banco (h:mm) · saldo {fmtDuration(available)}<input placeholder="0:00" value={redeemText} onChange={(e) => setRedeemText(e.target.value)} disabled={available === 0} /></label>
           </div>
+          {shortfall.seconds > 0 && (
+            <div className="shortfall">
+              <p className="small">Dias com menos de {fmtDuration(shortfall.days[0].quota)}: faltaram <strong>{fmtDuration(shortfall.seconds)}</strong>
+                {' '}({shortfall.days.map((d) => `${fmtDate(d.date).slice(0, 5)} ${fmtDuration(d.missing)}`).join(', ')}). A falta nunca reduz o valor pago: só é abatida do banco de horas, se houver saldo.</p>
+              <div className="row">
+                <label>Abater do banco (h:mm) · até {fmtDuration(deductMax)}<input value={deductText ?? fmtDuration(deductDefault).replace('h', ':')} onChange={(e) => setDeductText(e.target.value)} disabled={deductMax === 0} /></label>
+              </div>
+              {deductMax === 0 && <p className="muted small">Sem saldo no banco de horas: nada é abatido.</p>}
+            </div>
+          )}
           {choiceError ? <p className="error">{choiceError}</p> : report.bank && (
             <p className="small">
               Pagas no mês: <strong>{fmtDuration(report.bank.paidSeconds)}</strong> ({fmtMoney(report.bank.paidCents)})
               {report.bank.redeemSeconds > 0 && <> + resgatadas <strong>{fmtDuration(report.bank.redeemSeconds)}</strong> ({fmtMoney(report.bank.redeemCents)}, valor de origem)</>}
               {' · '}Para o banco: <strong>{fmtDuration(report.bank.creditSeconds)}</strong>
+              {report.bank.deductSeconds > 0 && <>{' · '}Faltas abatidas: <strong>{fmtDuration(report.bank.deductSeconds)}</strong></>}
               {' · '}Saldo: {fmtDuration(report.bank.balanceBefore)} → <strong>{fmtDuration(report.bank.balanceAfter)}</strong>
               <br />Total previsto: <strong>{fmtMoney(report.bank.totalCents)}</strong>
             </p>

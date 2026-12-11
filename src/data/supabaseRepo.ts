@@ -91,6 +91,7 @@ export class SupabaseRepo implements Repo {
       bank: {
         paidPercent: r.paid_percent == null ? 100 : Number(r.paid_percent), creditSeconds: r.credit_seconds ?? 0, redeemSeconds: r.redeem_seconds ?? 0,
         creditRate: r.credit_rate_num ? { num: r.credit_rate_num, den: r.credit_rate_den } : null,
+        deductSeconds: r.deduct_seconds ?? 0,
       },
     }));
     return { sessions, settings, profile, closures, approvals, bankAdjustments };
@@ -197,12 +198,19 @@ export class SupabaseRepo implements Repo {
   async closeMonth(month: string, snapshot: MonthSnapshot, bank: ClosureBank) {
     const user = await this.currentUser();
     const row: Record<string, unknown> = { user_id: user?.id, month, status: 'fechado', snapshot, reopen_reason: null };
-    const usesBank = bank.paidPercent !== 100 || bank.redeemSeconds > 0 || bank.creditSeconds > 0;
+    const deduct = bank.deductSeconds ?? 0;
+    const usesBank = bank.paidPercent !== 100 || bank.redeemSeconds > 0 || bank.creditSeconds > 0 || deduct > 0;
     if (usesBank || bank.creditRate) Object.assign(row, {
       paid_percent: bank.paidPercent, credit_seconds: bank.creditSeconds, redeem_seconds: bank.redeemSeconds,
       credit_rate_num: bank.creditRate?.num ?? null, credit_rate_den: bank.creditRate?.den ?? null,
     });
+    row.deduct_seconds = deduct;
     let { error } = await this.sb.from('month_closures').upsert(row);
+    if (error && /deduct_seconds/.test(error.message)) {
+      if (deduct > 0) throw new RepoError('Para abater faltas do banco de horas, rode a migração 005_carga_diaria.sql no Supabase.');
+      delete row.deduct_seconds;
+      ({ error } = await this.sb.from('month_closures').upsert(row));
+    }
     if (error && /paid_percent|credit_|redeem_/.test(error.message)) {
       if (usesBank) throw new RepoError('Para usar o banco de horas, rode a migração 003_banco_horas.sql no Supabase.');
       ({ error } = await this.sb.from('month_closures').upsert({ user_id: user?.id, month, status: 'fechado', snapshot, reopen_reason: null }));
@@ -258,6 +266,6 @@ export class SupabaseRepo implements Repo {
 function settingsRow(v: SettingsVersion): Record<string, unknown> {
   return {
     effective_from: v.effectiveFrom, monthly_fee_cents: v.monthlyFeeCents, divisor_hours: v.divisorHours,
-    timezone: v.timezone, schedule: v.schedule, rule: v.rule ?? 'faixas', extra_always: v.extraAlwaysAdditional !== false,
+    timezone: v.timezone, schedule: v.schedule, rule: v.rule ?? 'faixas', extra_always: v.extraAlwaysAdditional === true,
   };
 }

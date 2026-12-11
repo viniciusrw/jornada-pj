@@ -51,7 +51,7 @@ export interface MonthSnapshot {
   createdAt: number;
 }
 
-export interface ClosureBank { paidPercent: number; creditSeconds: number; redeemSeconds: number; creditRate: Rate | null }
+export interface ClosureBank { paidPercent: number; creditSeconds: number; redeemSeconds: number; creditRate: Rate | null; deductSeconds?: number }
 
 export interface Closure {
   month: string;

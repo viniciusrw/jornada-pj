@@ -87,7 +87,7 @@ export function Today({ app }: { app: AppApi }) {
         <Stat label="Total previsto (100% pago)" value={money(summary.totalCents)} big />
       </section>
       <p className="muted small">{(cfg.rule ?? 'faixas') === 'diaria'
-        ? 'Em dia útil, até a carga do dia conta como regular (as faixas são sugestão); o que passar é adicional. Fim de semana e feriado são adicionais.'
+        ? 'Em dia útil, até a carga do dia conta como regular (as faixas são sugestão); o que passar é adicional. Fim de semana e feriado são adicionais. Falta nunca desconta do valor; no fechamento sai do banco de horas, se houver saldo.'
         : 'Só o tempo dentro das faixas é regular; fora delas é adicional.'}{' '}
         {showMoney ? <>Hora adicional: {fmtMoney(cfg.monthlyFeeCents)} ÷ {cfg.divisorHours} = {fmtRate(hourlyRateExact(cfg))} (precisão total no cálculo). </> : null}Valores incluem a sessão em andamento.</p>
 
