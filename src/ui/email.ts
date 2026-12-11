@@ -10,6 +10,8 @@ Segue o relatório de jornada de {mes} para aprovação.
 
 Horas regulares: {horas_regulares}
 Horas adicionais: {horas_adicionais} ({horas_decimais} h)
+Horas pagas no mês: {horas_pagas} ({percentual})
+Horas para o banco: {horas_banco} · Saldo do banco de horas: {saldo_banco}
 
 Para aprovar ou solicitar ajuste, acesse:
 {link}
@@ -19,10 +21,10 @@ O relatório em PDF e CSV segue em anexo.
 Atenciosamente,
 {profissional}`;
 
-/** Campos com valores em R$ ou banco de horas: não vão para o aprovador. */
-export const MONEY_VARS = ['valor_adicionais', 'valor_fixo', 'total', 'percentual', 'horas_pagas', 'horas_banco', 'saldo_banco'];
+/** Campos com valores em R$: não vão para o aprovador (horas e banco de horas vão). */
+export const MONEY_VARS = ['valor_adicionais', 'valor_fixo', 'total'];
 
-/** hoursOnly (padrão no envio para aprovação): remove as linhas que usam campos de valor ou de banco de horas. */
+/** hoursOnly (padrão no envio para aprovação): remove as linhas que usam campos de valor em R$. */
 export function fillTemplate(tpl: string, r: MonthReport, profile: Profile, link: string, opts: { hoursOnly?: boolean } = {}): string {
   if (opts.hoursOnly) tpl = tpl.split('\n').filter((line) => !MONEY_VARS.some((v) => line.includes(`{${v}}`))).join('\n');
   const vars: Record<string, string> = {

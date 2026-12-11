@@ -68,8 +68,8 @@ export function reportToPdf(r: MonthReport, extra?: { approvalLine?: string; hou
     body: [
       ['Horas regulares', fmtDuration(s.regularSeconds)],
       ['Horas adicionais apuradas', `${fmtDuration(s.additionalSeconds)} (${fmtDecimalHours(s.additionalSeconds)} h decimais)`],
+      ...bankLines(r, { hoursOnly: !money }),
       ...(money ? [
-        ...bankLines(r),
         ['Valor dos adicionais pagos', fmtMoney(paidTotals(r).additionalCents)],
         ['Valor fixo mensal', fmtMoney(s.fixedCents)],
         ['Total previsto a receber', fmtMoney(paidTotals(r).totalCents)],

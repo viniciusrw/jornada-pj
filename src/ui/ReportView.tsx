@@ -63,8 +63,8 @@ export function ReportView({ report, hoursOnly }: { report: MonthReport; hoursOn
         <table className="kv"><tbody>
           <tr><th>Horas regulares</th><td>{fmtDuration(s.regularSeconds)}</td></tr>
           <tr><th>Horas adicionais apuradas</th><td>{fmtDuration(s.additionalSeconds)} ({fmtDecimalHours(s.additionalSeconds)} h decimais)</td></tr>
+          {bankLines(report, { hoursOnly }).map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}
           {money && <>
-          {bankLines(report).map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}
           <tr><th>Valor dos adicionais {report.bank ? 'pagos' : ''}</th><td>{fmtMoney(paidTotals(report).additionalCents)}</td></tr>
           <tr><th>Valor fixo mensal</th><td>{fmtMoney(s.fixedCents)}</td></tr>
           <tr className="total"><th>Total previsto a receber</th><td>{fmtMoney(paidTotals(report).totalCents)}</td></tr>

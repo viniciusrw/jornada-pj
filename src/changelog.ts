@@ -2,6 +2,9 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const CHANGELOG: Release[] = [
+  { version: '1.7.1', date: '2026-12-11', items: [
+    'Aprovação volta a mostrar o banco de horas em horas (pagas no mês, para o banco, resgatadas e saldo). Valores em R$ continuam de fora.',
+  ] },
   { version: '1.7.0', date: '2026-12-11', items: [
     'Aprovação mostra só horas: link, e-mail, PDF e CSV enviados ao aprovador não têm valores em R$ nem banco de horas.',
     'Botão "Simular aprovação" no Relatório: mostra o que o aprovador vai receber, sem fechar o mês e sem enviar.',

@@ -45,7 +45,7 @@ describe('E-mail de aprovação', () => {
   it('modelo antigo com valores: linhas de R$ e banco são retiradas no envio', () => {
     const old = 'Olá.\nHoras: {horas_adicionais}\nValor: {valor_adicionais}\nTotal previsto: {total}\nSaldo: {saldo_banco}\n{link}';
     const body = fillTemplate(old, r, { professionalName: 'F', clientName: 'A' }, 'L', { hoursOnly: true });
-    expect(body).toBe('Olá.\nHoras: 1h30\nL');
+    expect(body).toBe('Olá.\nHoras: 1h30\nSaldo: 0h00\nL');
     expect(fillTemplate('{total}', r, { professionalName: 'F', clientName: 'A' }, 'L')).toMatch(/16\.142,86/);
   });
   it('CSV e cópia para aprovação não levam valores', async () => {

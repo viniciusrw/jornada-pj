@@ -143,8 +143,8 @@ export function reportToCsv(r: MonthReport, opts: { hoursOnly?: boolean } = {}):
   L.push([]);
   L.push(['Total de horas regulares', fmtDuration(r.summary.regularSeconds)]);
   L.push(['Total de horas adicionais apuradas', fmtDuration(r.summary.additionalSeconds), fmtDecimalHours(r.summary.additionalSeconds) + ' h']);
+  for (const [k, v] of bankLines(r, opts)) L.push([k, v]);
   if (money) {
-    for (const [k, v] of bankLines(r)) L.push([k, v]);
     L.push(['Valor dos adicionais pagos', fmtMoney(paidTotals(r).additionalCents)]);
     L.push(['Valor fixo mensal', fmtMoney(r.summary.fixedCents)]);
     L.push(['Total previsto a receber', fmtMoney(paidTotals(r).totalCents)]);
@@ -161,17 +161,20 @@ export function paidTotals(r: MonthReport): { additionalCents: number; totalCent
 }
 
 /** Linhas descritivas do banco de horas para relatório/CSV/PDF (vazio quando 100% pago e sem banco). */
-export function bankLines(r: MonthReport): Array<[string, string]> {
+export function bankLines(r: MonthReport, opts: { hoursOnly?: boolean } = {}): Array<[string, string]> {
+  const money = !opts.hoursOnly;
   const b = r.bank;
-  if (!b || (b.paidPercent === 100 && b.redeemSeconds === 0 && b.balanceBefore === 0)) return [];
+  if (!b) return [];
+  if (b.paidPercent === 100 && b.redeemSeconds === 0 && b.balanceBefore === 0) return money ? [] : [['Saldo do banco de horas', fmtDuration(b.balanceAfter)]];
   const pct = b.paidPercent.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + '%';
   const out: Array<[string, string]> = [
     ['Percentual pago no mês', pct],
-    ['Horas do mês pagas', `${fmtDuration(b.paidSeconds)} (${fmtDecimalHours(b.paidSeconds)} h) · ${fmtMoney(b.paidCents)}`],
+    ['Horas do mês pagas', `${fmtDuration(b.paidSeconds)} (${fmtDecimalHours(b.paidSeconds)} h)${money ? ` · ${fmtMoney(b.paidCents)}` : ''}`],
     ['Horas do mês para o banco', `${fmtDuration(b.creditSeconds)} (${fmtDecimalHours(b.creditSeconds)} h)`],
   ];
-  if (b.redeemSeconds > 0) out.push(['Horas resgatadas do banco', `${fmtDuration(b.redeemSeconds)} · ${fmtMoney(b.redeemCents)} (${b.redeemPieces.map((p) => `${fmtDuration(p.seconds)} de ${p.origin.length === 7 ? monthLabel(p.origin) : fmtDate(p.origin)}`).join('; ')}, valor do mês de origem)`]);
-  if ((b.deductSeconds ?? 0) > 0) out.push(['Faltas da carga diária abatidas do banco', `${fmtDuration(b.deductSeconds)} (não altera o valor pago)`]);
+  const origins = b.redeemPieces.map((p) => `${fmtDuration(p.seconds)} de ${p.origin.length === 7 ? monthLabel(p.origin) : fmtDate(p.origin)}`).join('; ');
+  if (b.redeemSeconds > 0) out.push(['Horas resgatadas do banco', money ? `${fmtDuration(b.redeemSeconds)} · ${fmtMoney(b.redeemCents)} (${origins}, valor do mês de origem)` : `${fmtDuration(b.redeemSeconds)} (${origins})`]);
+  if ((b.deductSeconds ?? 0) > 0) out.push(['Faltas da carga diária abatidas do banco', money ? `${fmtDuration(b.deductSeconds)} (não altera o valor pago)` : fmtDuration(b.deductSeconds)]);
   out.push(['Saldo do banco de horas', `${fmtDuration(b.balanceBefore)} antes → ${fmtDuration(b.balanceAfter)} depois`]);
   return out;
 }

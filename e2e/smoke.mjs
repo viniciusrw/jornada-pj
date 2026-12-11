@@ -164,7 +164,7 @@ await page.getByText('Pedido de aprovação criado').waitFor();
 const link = await page.getByLabel('Link de aprovação').inputValue();
 const mailto = await page.getByRole('link', { name: 'Abrir e-mail' }).getAttribute('href');
 if (!mailto.startsWith('mailto:ana@cliente.com?') || !decodeURIComponent(mailto).includes(link)) throw new Error('mailto: ' + mailto);
-if (decodeURIComponent(mailto).includes('R$') || decodeURIComponent(mailto).includes('banco') || !decodeURIComponent(mailto).includes('Horas adicionais:')) throw new Error('e-mail deveria ter só horas: ' + decodeURIComponent(mailto));
+if (decodeURIComponent(mailto).includes('R$') || !decodeURIComponent(mailto).includes('Horas para o banco: 3h15') || !decodeURIComponent(mailto).includes('Saldo do banco de horas: 3h15')) throw new Error('e-mail deveria ter horas e banco, sem R$: ' + decodeURIComponent(mailto));
 step('pedido criado; e-mail preenchido com o link');
 await page.getByRole('button', { name: 'Concluir' }).click();
 await page.getByText('Aguardando aprovação').waitFor();
@@ -174,7 +174,7 @@ ap.on('dialog', (d) => d.accept());
 ap.on('pageerror', (e) => errors.push(e.message));
 await ap.goto(link);
 await ap.getByText('Aprovação de relatório').waitFor();
-if ((await ap.locator('body').innerText()).includes('R$')) throw new Error('página de aprovação mostra valores');
+{ const t = await ap.locator('body').innerText(); if (t.includes('R$') || !t.includes('Saldo do banco de horas')) throw new Error('página de aprovação: ' + t.slice(0, 400)); }
 await ap.getByRole('button', { name: 'Solicitar ajuste' }).click();
 await ap.getByText('Descreva o ajuste solicitado.').waitFor(); step('ajuste sem comentário bloqueado');
 await ap.getByLabel(/Comentário/).fill('Incluir o chamado do sábado');
