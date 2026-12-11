@@ -51,6 +51,16 @@ export interface MonthSnapshot {
   createdAt: number;
 }
 
+/** Cópia enviada ao aprovador: só horas. Sem valor mensal, valores em R$ nem banco de horas. */
+export function hoursOnlySnapshot(s: MonthSnapshot): MonthSnapshot {
+  return {
+    month: s.month, sessions: s.sessions, createdAt: s.createdAt,
+    settings: s.settings.map((v) => ({ ...v, monthlyFeeCents: 0 })),
+    profile: { professionalName: s.profile.professionalName, clientName: s.profile.clientName },
+    totals: { regularSeconds: s.totals.regularSeconds, additionalSeconds: s.totals.additionalSeconds, additionalCents: 0, fixedCents: 0, totalCents: 0 },
+  };
+}
+
 export interface ClosureBank { paidPercent: number; creditSeconds: number; redeemSeconds: number; creditRate: Rate | null; deductSeconds?: number }
 
 export interface Closure {

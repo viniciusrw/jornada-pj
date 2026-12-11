@@ -8,12 +8,8 @@ export const DEFAULT_BODY = `Olá, {aprovador}.
 
 Segue o relatório de jornada de {mes} para aprovação.
 
-Horas adicionais apuradas: {horas_adicionais} ({horas_decimais} h)
-Percentual pago: {percentual} ({horas_pagas})
-Horas para o banco: {horas_banco} · Saldo do banco: {saldo_banco}
-Valor dos adicionais: {valor_adicionais}
-Valor fixo mensal: {valor_fixo}
-Total previsto: {total}
+Horas regulares: {horas_regulares}
+Horas adicionais: {horas_adicionais} ({horas_decimais} h)
 
 Para aprovar ou solicitar ajuste, acesse:
 {link}
@@ -23,12 +19,18 @@ O relatório em PDF e CSV segue em anexo.
 Atenciosamente,
 {profissional}`;
 
-export function fillTemplate(tpl: string, r: MonthReport, profile: Profile, link: string): string {
+/** Campos com valores em R$ ou banco de horas: não vão para o aprovador. */
+export const MONEY_VARS = ['valor_adicionais', 'valor_fixo', 'total', 'percentual', 'horas_pagas', 'horas_banco', 'saldo_banco'];
+
+/** hoursOnly (padrão no envio para aprovação): remove as linhas que usam campos de valor ou de banco de horas. */
+export function fillTemplate(tpl: string, r: MonthReport, profile: Profile, link: string, opts: { hoursOnly?: boolean } = {}): string {
+  if (opts.hoursOnly) tpl = tpl.split('\n').filter((line) => !MONEY_VARS.some((v) => line.includes(`{${v}}`))).join('\n');
   const vars: Record<string, string> = {
     mes: r.monthLabel,
     profissional: profile.professionalName || '',
     cliente: profile.clientName || '',
     aprovador: profile.approverName || '',
+    horas_regulares: fmtDuration(r.summary.regularSeconds),
     horas_adicionais: fmtDuration(r.summary.additionalSeconds),
     horas_decimais: fmtDecimalHours(r.summary.additionalSeconds),
     valor_adicionais: fmtMoney(paidTotals(r).additionalCents),

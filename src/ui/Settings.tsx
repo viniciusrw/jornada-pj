@@ -164,7 +164,7 @@ export function Settings({ app }: { app: AppApi }) {
         <label>Cópia (CC), separados por vírgula<input value={profile.ccEmails ?? ''} onChange={(e) => setProfile({ ...profile, ccEmails: e.target.value })} /></label>
         <label>Assunto do e-mail<input value={profile.emailSubject || DEFAULT_SUBJECT} onChange={(e) => setProfile({ ...profile, emailSubject: e.target.value })} /></label>
         <label>Texto do e-mail<textarea rows={10} value={profile.emailBody || DEFAULT_BODY} onChange={(e) => setProfile({ ...profile, emailBody: e.target.value })} /></label>
-        <p className="muted small">Campos disponíveis: {'{mes} {profissional} {cliente} {aprovador} {horas_adicionais} {horas_decimais} {valor_adicionais} {valor_fixo} {total} {link}'}</p>
+        <p className="muted small">Campos disponíveis: {'{mes} {profissional} {cliente} {aprovador} {horas_regulares} {horas_adicionais} {horas_decimais} {link}'}. O envio para aprovação mostra só horas: linhas com valores em R$ ou banco de horas são retiradas automaticamente.</p>
         <button onClick={() => app.actions.run(() => repo.saveProfile({ ...profile, approverName: profile.approverName ?? '' }))}>Salvar aprovação</button>
       </section>
 

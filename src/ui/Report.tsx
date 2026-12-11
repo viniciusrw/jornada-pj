@@ -9,7 +9,9 @@ import { closedBankMonths } from '../state/bank';
 import { localDate, monthOf } from '../domain/time';
 import { repo } from '../data';
 import { newToken, sha256Hex } from '../data/repo';
-import type { ApprovalRequest, MonthSnapshot } from '../data/repo';
+import { hoursOnlySnapshot } from '../data/repo';
+import type { ApprovalRequest, MonthSnapshot, Profile } from '../data/repo';
+import { ApprovalPage } from './ApprovalPage';
 import { currentMonth, download, parseDuration, shiftMonth } from './util';
 import { ReportView } from './ReportView';
 import { DEFAULT_BODY, DEFAULT_SUBJECT, fillTemplate, mailtoUrl } from './email';
@@ -29,6 +31,7 @@ export function Report({ app }: { app: AppApi }) {
   const tz = app.versions[0].timezone;
   const [month, setMonth] = useState(() => currentMonth(now, tz));
   const [sent, setSent] = useState<Sent | null>(null);
+  const [simulate, setSimulate] = useState(false);
   const closure = app.data?.closures.find((c) => c.month === month);
   const closed = closure?.status === 'fechado' && closure.snapshot;
   const profile = app.data?.profile ?? { professionalName: '', clientName: '' };
@@ -101,16 +104,16 @@ export function Report({ app }: { app: AppApi }) {
     if (!profile.approverEmail) { alert('Cadastre o e-mail do aprovador em Ajustes → Aprovação.'); return; }
     const token = newToken();
     const hash = await sha256Hex(token);
-    const ok = await app.actions.run(() => repo.createApproval(month, hash, closure.snapshot!, profile.approverName ?? '', profile.approverEmail ?? ''));
+    const ok = await app.actions.run(() => repo.createApproval(month, hash, hoursOnlySnapshot(closure.snapshot!), profile.approverName ?? '', profile.approverEmail ?? ''));
     if (!ok) return;
     const link = approvalLink(token);
     const { reportToPdf } = await import('./pdf');
     setSent({
       link,
-      subject: fillTemplate(profile.emailSubject || DEFAULT_SUBJECT, report, profile, link),
-      body: fillTemplate(profile.emailBody || DEFAULT_BODY, report, profile, link),
-      pdf: reportToPdf(report),
-      csv: reportToCsv(report),
+      subject: fillTemplate(profile.emailSubject || DEFAULT_SUBJECT, report, profile, link, { hoursOnly: true }),
+      body: fillTemplate(profile.emailBody || DEFAULT_BODY, report, profile, link, { hoursOnly: true }),
+      pdf: reportToPdf(report, { hoursOnly: true }),
+      csv: reportToCsv(report, { hoursOnly: true }),
     });
   }
   async function exportPdf() {
@@ -132,6 +135,7 @@ export function Report({ app }: { app: AppApi }) {
         <button onClick={exportPdf}>Exportar PDF</button>
         <button onClick={() => download(`jornada-${month}.csv`, reportToCsv(report), 'text/csv;charset=utf-8')}>Exportar CSV</button>
         <button onClick={() => window.print()}>Imprimir</button>
+        <button onClick={() => setSimulate(true)}>Simular aprovação</button>
         {closure?.status === 'fechado' && <button className="danger" onClick={reopen}>Desfazer fechamento (reabrir mês)</button>}
       </div>
 
@@ -195,6 +199,7 @@ export function Report({ app }: { app: AppApi }) {
       {closure?.status === 'reaberto' && <p className="warn no-print">Mês reaberto{closure.reopenReason ? `: ${closure.reopenReason}` : ''}. Feche novamente após as correções.</p>}
 
       <ReportView report={report} />
+      {simulate && <SimulateDialog report={report} profile={profile} month={month} onClose={() => setSimulate(false)} />}
       {sent && <SendDialog sent={sent} to={profile.approverEmail ?? ''} cc={profile.ccEmails ?? ''} month={month} onClose={() => setSent(null)} />}
     </div>
   );
@@ -229,6 +234,34 @@ function SendDialog({ sent, to, cc, month, onClose }: { sent: Sent; to: string; 
         <label>Link de aprovação<input readOnly value={sent.link} onFocus={(e) => e.target.select()} /></label>
         <details><summary className="small">Ver texto do e-mail</summary><pre className="email-preview">{sent.subject}{'\n\n'}{sent.body}</pre></details>
         <button onClick={onClose}>Concluir</button>
+      </div>
+    </div>
+  );
+}
+
+/** Mostra o que o aprovador vai ver (página do link, e-mail e anexos), sem fechar o mês nem enviar nada. */
+function SimulateDialog({ report, profile, month, onClose }: { report: ReturnType<typeof buildReport>; profile: Profile; month: string; onClose: () => void }) {
+  const link = '(o link é gerado no envio)';
+  const subject = fillTemplate(profile.emailSubject || DEFAULT_SUBJECT, report, profile, link, { hoursOnly: true });
+  const body = fillTemplate(profile.emailBody || DEFAULT_BODY, report, profile, link, { hoursOnly: true });
+  async function downloadPdf() {
+    const { reportToPdf } = await import('./pdf');
+    downloadBlob(`jornada-${month}-aprovacao-simulacao.pdf`, reportToPdf(report, { hoursOnly: true }));
+  }
+  return (
+    <div className="modal simulate" role="dialog" aria-modal="true">
+      <div className="modal-body wide">
+        <div className="card">
+          <h3>Simulação do envio para aprovação</h3>
+          <p className="small">Nada foi enviado e o mês não foi fechado. Abaixo está exatamente o que o aprovador recebe: só horas, sem valores.</p>
+          <div className="actions">
+            <button onClick={downloadPdf}>Baixar PDF (simulação)</button>
+            <button onClick={() => download(`jornada-${month}-aprovacao-simulacao.csv`, reportToCsv(report, { hoursOnly: true }), 'text/csv;charset=utf-8')}>Baixar CSV (simulação)</button>
+            <button className="primary" onClick={onClose}>Fechar simulação</button>
+          </div>
+          <details><summary className="small">Texto do e-mail</summary><pre className="email-preview">{subject}{'\n\n'}{body}</pre></details>
+        </div>
+        <ApprovalPage token="" preview={report} />
       </div>
     </div>
   );

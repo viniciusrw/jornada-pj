@@ -5,7 +5,8 @@ import { fmtDecimalHours, fmtDuration, fmtMoney, fmtRate } from '../domain/forma
 import { localDate } from '../domain/time';
 
 /** Relatório mensal (tela e impressão). Usado pelo profissional e pela página de aprovação. */
-export function ReportView({ report }: { report: MonthReport }) {
+export function ReportView({ report, hoursOnly }: { report: MonthReport; hoursOnly?: boolean }) {
+  const money = !hoursOnly;
   const tz = report.tz;
   const s = report.summary;
   const cfg = report.settings;
@@ -15,10 +16,12 @@ export function ReportView({ report }: { report: MonthReport }) {
         <table className="kv"><tbody>
           <tr><th>Profissional</th><td>{report.profile.professionalName || '—'}</td></tr>
           <tr><th>Cliente</th><td>{report.profile.clientName || '—'}</td></tr>
+          {money && <>
           <tr><th>Valor fixo mensal</th><td>{fmtMoney(s.fixedCents)}</td></tr>
           <tr><th>Divisor nominal</th><td>{cfg.divisorHours}h (referência usada apenas como divisor)</td></tr>
           <tr><th>Valor da hora adicional</th><td>{fmtRate(report.hourlyRate)}</td></tr>
           <tr><th>Fórmula</th><td>{fmtMoney(cfg.monthlyFeeCents)} ÷ {cfg.divisorHours} = hora adicional; adicionais = segundos adicionais ÷ 3.600 × hora adicional (arredondamento só no total)</td></tr>
+          </>}
         </tbody></table>
 
         <h3>Registros por dia</h3>
@@ -60,13 +63,15 @@ export function ReportView({ report }: { report: MonthReport }) {
         <table className="kv"><tbody>
           <tr><th>Horas regulares</th><td>{fmtDuration(s.regularSeconds)}</td></tr>
           <tr><th>Horas adicionais apuradas</th><td>{fmtDuration(s.additionalSeconds)} ({fmtDecimalHours(s.additionalSeconds)} h decimais)</td></tr>
+          {money && <>
           {bankLines(report).map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}
           <tr><th>Valor dos adicionais {report.bank ? 'pagos' : ''}</th><td>{fmtMoney(paidTotals(report).additionalCents)}</td></tr>
           <tr><th>Valor fixo mensal</th><td>{fmtMoney(s.fixedCents)}</td></tr>
           <tr className="total"><th>Total previsto a receber</th><td>{fmtMoney(paidTotals(report).totalCents)}</td></tr>
+          </>}
           <tr><th>Registros pendentes</th><td>{report.pending.length ? report.pending.map((p) => fmtDate(localDate(p.start, tz))).join(', ') : 'nenhum'}</td></tr>
         </tbody></table>
-        <p className="muted small">Cálculo conforme parâmetros contratuais configurados no aplicativo; não constitui validação jurídica.</p>
+        <p className="muted small">{money ? 'Cálculo conforme parâmetros contratuais configurados no aplicativo; não constitui validação jurídica.' : 'Relatório de horas para aprovação. Horário regular: até a carga diária em dias úteis; o excedente, fins de semana e feriados são horas adicionais.'}</p>
     </article>
   );
 }

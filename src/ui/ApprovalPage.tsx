@@ -2,27 +2,33 @@ import { useEffect, useMemo, useState } from 'react';
 import { repo } from '../data';
 import type { PublicApproval } from '../data/repo';
 import { buildReport, fmtDate, hhmm } from '../domain/report';
+import type { MonthReport } from '../domain/report';
 import { localDate } from '../domain/time';
-import { fmtDuration, fmtMoney } from '../domain/format';
+import { fmtDecimalHours, fmtDuration } from '../domain/format';
 import { ReportView } from './ReportView';
 
 const TZ = 'America/Sao_Paulo';
 
-/** Página pública aberta pelo aprovador a partir do link enviado por e-mail. */
-export function ApprovalPage({ token }: { token: string }) {
-  const [data, setData] = useState<PublicApproval | null | undefined>(undefined);
+/** Página pública aberta pelo aprovador a partir do link enviado por e-mail. Só horas, sem valores.
+ *  preview: simulação dentro do app (não carrega link nem grava decisão). */
+export function ApprovalPage({ token, preview }: { token: string; preview?: MonthReport }) {
+  const [loaded, setData] = useState<PublicApproval | null | undefined>(undefined);
+  const data: PublicApproval | null | undefined = preview
+    ? { month: preview.month, status: 'pendente', snapshot: { month: preview.month, sessions: [], settings: [], profile: preview.profile, totals: { regularSeconds: 0, additionalSeconds: 0, additionalCents: 0, fixedCents: 0, totalCents: 0 }, createdAt: Date.now() }, sentAt: Date.now(), approverName: '', decidedAt: null, deciderName: null, decisionComment: null }
+    : loaded;
   const [name, setName] = useState('');
   const [comment, setComment] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { repo.getApproval(token).then(setData).catch((e) => { setErr(e.message); setData(null); }); }, [token]);
+  useEffect(() => { if (!preview) repo.getApproval(token).then(setData).catch((e) => { setErr(e.message); setData(null); }); }, [token, preview]);
   useEffect(() => { if (data?.approverName && !name) setName(data.approverName); }, [data, name]);
 
-  const report = useMemo(() => (data ? buildReport(data.month, data.snapshot.sessions, data.snapshot.settings, data.snapshot.profile) : null), [data]);
+  const report = useMemo(() => (preview ?? (loaded ? buildReport(loaded.month, loaded.snapshot.sessions, loaded.snapshot.settings, loaded.snapshot.profile) : null)), [loaded, preview]);
 
   async function decide(decision: 'aprovado' | 'ajuste_solicitado') {
     setErr(null);
+    if (preview) { setErr('Simulação: na página real, este botão registra a decisão do aprovador.'); return; }
     if (!name.trim()) { setErr('Informe seu nome.'); return; }
     if (decision === 'ajuste_solicitado' && !comment.trim()) { setErr('Descreva o ajuste solicitado.'); return; }
     if (decision === 'aprovado' && !confirm(`Confirmar a aprovação do relatório de ${report?.monthLabel}?`)) return;
@@ -40,8 +46,8 @@ export function ApprovalPage({ token }: { token: string }) {
       <header className="no-print"><h1>Aprovação de relatório</h1></header>
       <section className="card no-print">
         <p><strong>{report.profile.professionalName || 'Profissional'}</strong>{report.profile.clientName ? ` · ${report.profile.clientName}` : ''} · <span >{report.monthLabel}</span></p>
-        <p>Horas adicionais: <strong>{fmtDuration(report.summary.additionalSeconds)}</strong> · Adicionais: <strong>{fmtMoney(report.summary.additionalCents)}</strong> · Total previsto: <strong>{fmtMoney(report.summary.totalCents)}</strong></p>
-        <p className="muted small">Enviado em {fmtDate(localDate(data.sentAt, TZ))} {hhmm(data.sentAt, TZ)}.</p>
+        <p>Horas regulares: <strong>{fmtDuration(report.summary.regularSeconds)}</strong> · Horas adicionais: <strong>{fmtDuration(report.summary.additionalSeconds)}</strong> ({fmtDecimalHours(report.summary.additionalSeconds)} h)</p>
+        <p className="muted small">{preview ? 'Simulação: data do envio aparece aqui.' : <>Enviado em {fmtDate(localDate(data.sentAt, TZ))} {hhmm(data.sentAt, TZ)}.</>}</p>
         {data.status === 'pendente' ? (
           <>
             <label>Seu nome<input value={name} onChange={(e) => setName(e.target.value)} /></label>
@@ -61,7 +67,7 @@ export function ApprovalPage({ token }: { token: string }) {
           </p>
         )}
       </section>
-      <ReportView report={report} />
+      <ReportView report={report} hoursOnly />
     </div>
   );
 }

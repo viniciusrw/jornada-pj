@@ -2,6 +2,10 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const CHANGELOG: Release[] = [
+  { version: '1.7.0', date: '2026-12-11', items: [
+    'Aprovação mostra só horas: link, e-mail, PDF e CSV enviados ao aprovador não têm valores em R$ nem banco de horas.',
+    'Botão "Simular aprovação" no Relatório: mostra o que o aprovador vai receber, sem fechar o mês e sem enviar.',
+  ] },
   { version: '1.6.0', date: '2026-12-11', items: [
     'Nova regra de carga diária: as faixas 08h30–12h e 13h30–18h viram sugestão; até 8h no dia útil é regular e só o excedente é adicional.',
     'Registros de "atividade adicional" completam primeiro as 8h do dia; só o excedente é extra. Fim de semana e feriado continuam todo adicionais.',

@@ -101,16 +101,20 @@ function csvCell(v: string | number): string {
 }
 
 /** CSV no padrão brasileiro (separador ";", decimal ","), com BOM para abrir corretamente no Excel. */
-export function reportToCsv(r: MonthReport): string {
+/** hoursOnly: versão para aprovação, só horas (sem valores em R$ nem banco de horas). */
+export function reportToCsv(r: MonthReport, opts: { hoursOnly?: boolean } = {}): string {
+  const money = !opts.hoursOnly;
   const tz = r.tz;
   const L: (string | number)[][] = [];
   L.push(['Relatório de jornada', r.monthLabel]);
   L.push(['Profissional', r.profile.professionalName]);
   L.push(['Cliente', r.profile.clientName]);
-  L.push(['Valor fixo mensal', fmtMoney(r.summary.fixedCents)]);
-  L.push(['Divisor nominal (h)', String(r.settings.divisorHours).replace('.', ',')]);
-  L.push(['Valor da hora adicional', fmtRate(r.hourlyRate)]);
-  L.push(['Fórmula', `${fmtMoney(r.settings.monthlyFeeCents)} ÷ ${r.settings.divisorHours}; adicionais = segundos adicionais ÷ 3600 × valor da hora`]);
+  if (money) {
+    L.push(['Valor fixo mensal', fmtMoney(r.summary.fixedCents)]);
+    L.push(['Divisor nominal (h)', String(r.settings.divisorHours).replace('.', ',')]);
+    L.push(['Valor da hora adicional', fmtRate(r.hourlyRate)]);
+    L.push(['Fórmula', `${fmtMoney(r.settings.monthlyFeeCents)} ÷ ${r.settings.divisorHours}; adicionais = segundos adicionais ÷ 3600 × valor da hora`]);
+  }
   L.push([]);
   L.push(['Data', 'Dia', 'Tipo', 'Entrada', 'Saída', 'Almoço', 'Retorno', 'Outras pausas', 'Regular (h:mm)', 'Adicional (h:mm)', 'Adicional (h decimais)', 'Observações', 'Pendente']);
   for (const d of r.days) {
@@ -139,10 +143,12 @@ export function reportToCsv(r: MonthReport): string {
   L.push([]);
   L.push(['Total de horas regulares', fmtDuration(r.summary.regularSeconds)]);
   L.push(['Total de horas adicionais apuradas', fmtDuration(r.summary.additionalSeconds), fmtDecimalHours(r.summary.additionalSeconds) + ' h']);
-  for (const [k, v] of bankLines(r)) L.push([k, v]);
-  L.push(['Valor dos adicionais pagos', fmtMoney(paidTotals(r).additionalCents)]);
-  L.push(['Valor fixo mensal', fmtMoney(r.summary.fixedCents)]);
-  L.push(['Total previsto a receber', fmtMoney(paidTotals(r).totalCents)]);
+  if (money) {
+    for (const [k, v] of bankLines(r)) L.push([k, v]);
+    L.push(['Valor dos adicionais pagos', fmtMoney(paidTotals(r).additionalCents)]);
+    L.push(['Valor fixo mensal', fmtMoney(r.summary.fixedCents)]);
+    L.push(['Total previsto a receber', fmtMoney(paidTotals(r).totalCents)]);
+  }
   L.push(['Registros pendentes', r.pending.length]);
   return '﻿' + L.map((row) => row.map(csvCell).join(';')).join('\r\n') + '\r\n';
 }

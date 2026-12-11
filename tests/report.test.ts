@@ -34,13 +34,27 @@ describe('Relatório mensal', () => {
 import { fillTemplate, mailtoUrl, DEFAULT_BODY } from '../src/ui/email';
 describe('E-mail de aprovação', () => {
   const r = buildReport('2026-12', sessions, [DEFAULT_SETTINGS], { professionalName: 'Fulano', clientName: 'ACME' });
-  it('preenche o modelo com valores e link', () => {
-    const body = fillTemplate(DEFAULT_BODY, r, { professionalName: 'Fulano', clientName: 'ACME', approverName: 'Gestora' }, 'https://x/#/aprovar/abc');
+  it('preenche o modelo só com horas e link', () => {
+    const body = fillTemplate(DEFAULT_BODY, r, { professionalName: 'Fulano', clientName: 'ACME', approverName: 'Gestora' }, 'https://x/#/aprovar/abc', { hoursOnly: true });
     expect(body).toContain('Olá, Gestora.');
     expect(body).toContain('Dezembro de 2026');
-    expect(body).toMatch(/Total previsto: R\$\s16\.142,86/);
-    expect(body).toContain('Horas adicionais apuradas: 1h30 (1,50 h)');
+    expect(body).toContain('Horas adicionais: 1h30 (1,50 h)');
     expect(body).toContain('https://x/#/aprovar/abc');
+    expect(body).not.toContain('R$');
+  });
+  it('modelo antigo com valores: linhas de R$ e banco são retiradas no envio', () => {
+    const old = 'Olá.\nHoras: {horas_adicionais}\nValor: {valor_adicionais}\nTotal previsto: {total}\nSaldo: {saldo_banco}\n{link}';
+    const body = fillTemplate(old, r, { professionalName: 'F', clientName: 'A' }, 'L', { hoursOnly: true });
+    expect(body).toBe('Olá.\nHoras: 1h30\nL');
+    expect(fillTemplate('{total}', r, { professionalName: 'F', clientName: 'A' }, 'L')).toMatch(/16\.142,86/);
+  });
+  it('CSV e cópia para aprovação não levam valores', async () => {
+    const { reportToCsv } = await import('../src/domain/report');
+    const csv = reportToCsv(r, { hoursOnly: true });
+    expect(csv).not.toContain('R$'); expect(csv).toContain('Total de horas adicionais apuradas');
+    const { hoursOnlySnapshot } = await import('../src/data/repo');
+    const snap = hoursOnlySnapshot({ month: '2026-12', sessions, settings: [DEFAULT_SETTINGS], profile: { professionalName: 'F', clientName: 'A', approverEmail: 'x@y' }, totals: { regularSeconds: 1, additionalSeconds: 2, additionalCents: 3, fixedCents: 4, totalCents: 5 }, createdAt: 0 });
+    expect(JSON.stringify(snap)).not.toMatch(/1600000|approverEmail|"additionalCents":3/);
   });
   it('monta mailto com cópia', () => {
     const u = mailtoUrl('chefe@empresa.com', 'a@x.com; b@y.com', 'Assunto á', 'Corpo');

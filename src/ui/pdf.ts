@@ -8,7 +8,8 @@ import { localDate } from '../domain/time';
 type DocWithTable = jsPDF & { lastAutoTable?: { finalY: number } };
 
 /** Gera o PDF do relatório mensal (A4). */
-export function reportToPdf(r: MonthReport, extra?: { approvalLine?: string }): Blob {
+export function reportToPdf(r: MonthReport, extra?: { approvalLine?: string; hoursOnly?: boolean }): Blob {
+  const money = !extra?.hoursOnly;
   const tz = r.tz;
   const s = r.summary;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' }) as DocWithTable;
@@ -20,11 +21,13 @@ export function reportToPdf(r: MonthReport, extra?: { approvalLine?: string }): 
     body: [
       ['Profissional', r.profile.professionalName || '—'],
       ['Cliente', r.profile.clientName || '—'],
+      ...(money ? [] : [['Tipo', 'Relatório de horas para aprovação']]),
+    ].concat(money ? [
       ['Valor fixo mensal', fmtMoney(s.fixedCents)],
       ['Divisor nominal', `${r.settings.divisorHours}h (referência usada apenas como divisor)`],
       ['Valor da hora adicional', fmtRate(r.hourlyRate)],
       ['Fórmula', `${fmtMoney(r.settings.monthlyFeeCents)} ÷ ${r.settings.divisorHours}; adicionais = segundos adicionais ÷ 3.600 × hora adicional`],
-    ],
+    ] : []),
   });
   const rows: string[][] = [];
   for (const d of r.days) {
@@ -65,16 +68,18 @@ export function reportToPdf(r: MonthReport, extra?: { approvalLine?: string }): 
     body: [
       ['Horas regulares', fmtDuration(s.regularSeconds)],
       ['Horas adicionais apuradas', `${fmtDuration(s.additionalSeconds)} (${fmtDecimalHours(s.additionalSeconds)} h decimais)`],
-      ...bankLines(r),
-      ['Valor dos adicionais pagos', fmtMoney(paidTotals(r).additionalCents)],
-      ['Valor fixo mensal', fmtMoney(s.fixedCents)],
-      ['Total previsto a receber', fmtMoney(paidTotals(r).totalCents)],
+      ...(money ? [
+        ...bankLines(r),
+        ['Valor dos adicionais pagos', fmtMoney(paidTotals(r).additionalCents)],
+        ['Valor fixo mensal', fmtMoney(s.fixedCents)],
+        ['Total previsto a receber', fmtMoney(paidTotals(r).totalCents)],
+      ] : []),
       ['Registros pendentes', r.pending.length ? r.pending.map((p) => fmtDate(localDate(p.start, tz))).join(', ') : 'nenhum'],
     ],
     didParseCell: (h) => { if (String(h.row.raw && (h.row.raw as string[])[0]) === 'Total previsto a receber') h.cell.styles.fontStyle = 'bold'; },
   });
   doc.setFontSize(7.5); doc.setTextColor(100);
-  const foot = ['Cálculo conforme parâmetros contratuais configurados no aplicativo; não constitui validação jurídica.'];
+  const foot = [money ? 'Cálculo conforme parâmetros contratuais configurados no aplicativo; não constitui validação jurídica.' : 'Relatório de horas para aprovação.'];
   if (extra?.approvalLine) foot.unshift(extra.approvalLine);
   doc.text(foot, 14, Math.min(y(), 285));
   return doc.output('blob');
