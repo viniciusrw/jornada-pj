@@ -76,6 +76,7 @@ export class SupabaseRepo implements Repo {
     const settings: SettingsVersion[] = (set.data || []).map((r) => ({
       id: r.id, effectiveFrom: r.effective_from, monthlyFeeCents: Number(r.monthly_fee_cents),
       divisorHours: Number(r.divisor_hours), timezone: r.timezone, schedule: r.schedule,
+      ...(r.rule ? { rule: r.rule } : {}), ...(typeof r.extra_always === 'boolean' ? { extraAlwaysAdditional: r.extra_always } : {}),
     }));
     const profile: Profile = {
       professionalName: prof.data?.professional_name ?? '', clientName: prof.data?.client_name ?? '',
@@ -152,19 +153,24 @@ export class SupabaseRepo implements Repo {
     if (error) friendly(error);
   }
   async addSettings(v: SettingsVersion) {
-    const { error } = await this.sb.from('settings_versions').insert({
-      effective_from: v.effectiveFrom, monthly_fee_cents: v.monthlyFeeCents, divisor_hours: v.divisorHours,
-      timezone: v.timezone, schedule: v.schedule,
-    });
+    const { error } = await this.withRuleFallback(settingsRow(v), (row) => this.sb.from('settings_versions').insert(row));
     if (error?.code === '23505') throw new RepoError('Já existe uma vigência nessa data.');
     if (error) friendly(error);
   }
   async updateSettings(id: string, v: SettingsVersion) {
-    const { error } = await this.sb.from('settings_versions').update({
-      effective_from: v.effectiveFrom, monthly_fee_cents: v.monthlyFeeCents, divisor_hours: v.divisorHours, timezone: v.timezone, schedule: v.schedule,
-    }).eq('id', id);
+    const { error } = await this.withRuleFallback(settingsRow(v), (row) => this.sb.from('settings_versions').update(row).eq('id', id));
     if (error?.code === '23505') throw new RepoError('Já existe uma vigência nessa data.');
     if (error) friendly(error);
+  }
+  /** Sem a migração 005 as colunas rule/extra_always não existem: grava sem elas. */
+  private async withRuleFallback(row: Record<string, unknown>, op: (row: Record<string, unknown>) => PromiseLike<{ error: { code?: string; message?: string } | null }>) {
+    const res = await op(row);
+    if (res.error && (res.error.code === 'PGRST204' || res.error.code === '42703') && /rule|extra_always/.test(res.error.message || '')) {
+      const { rule: _r, extra_always: _e, ...rest } = row;
+      void _r; void _e;
+      return op(rest);
+    }
+    return res;
   }
   async deleteSettings(id: string) {
     const { data, error } = await this.sb.from('settings_versions').delete().eq('id', id).select('id');
@@ -247,4 +253,11 @@ export class SupabaseRepo implements Repo {
     if (error) friendly(error);
     return this.mapPublic(data);
   }
+}
+
+function settingsRow(v: SettingsVersion): Record<string, unknown> {
+  return {
+    effective_from: v.effectiveFrom, monthly_fee_cents: v.monthlyFeeCents, divisor_hours: v.divisorHours,
+    timezone: v.timezone, schedule: v.schedule, rule: v.rule ?? 'faixas', extra_always: v.extraAlwaysAdditional !== false,
+  };
 }

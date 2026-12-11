@@ -3,7 +3,7 @@ import type { AppApi } from '../state/useApp';
 import { useNow } from '../state/useApp';
 import { buildReport, fmtDate, hhmm, reportToCsv } from '../domain/report';
 import { applyBank, lotsBefore, sumLots, validateChoice } from '../domain/bank';
-import { classifySession, isIncomplete } from '../domain/calc';
+import { classifyAll } from '../domain/calc';
 import { fmtDecimalHours, fmtDuration, fmtMoney } from '../domain/format';
 import { closedBankMonths } from '../state/bank';
 import { localDate, monthOf } from '../domain/time';
@@ -54,7 +54,7 @@ export function Report({ app }: { app: AppApi }) {
     }
     const base = buildReport(month, app.sessions, app.versions, profile);
     if (choiceError) return base;
-    const segs = app.sessions.filter((x) => !isIncomplete(x)).flatMap((x) => classifySession(x, app.versions));
+    const segs = classifyAll(app.sessions, app.versions);
     const bank = applyBank(base.summary, segs, app.versions, { paidPercent, redeemSeconds: redeemSeconds ?? 0 }, lots);
     return { ...base, bank };
   }, [closed, closure, month, app.sessions, app.versions, profile, paidPercent, redeemSeconds, lots, choiceError]);

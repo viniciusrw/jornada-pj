@@ -91,3 +91,5 @@ label.check input { width: 18px; height: 18px; }
 button.link:disabled { color: var(--muted); cursor: not-allowed; opacity: .6; } .danger-link { color: var(--danger) !important; }
 .header-right { display: flex; align-items: center; gap: 8px; }
 button.logout { padding: 4px 10px; font-size: .8rem; border-radius: 99px; }
+.money-toggle { display: flex; justify-content: flex-end; margin: 4px 0 -4px; }
+.money-toggle .eye { display: inline-flex; align-items: center; gap: 6px; }

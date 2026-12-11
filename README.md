@@ -7,10 +7,12 @@ Funciona no PC e no celular, com uma única conta e dados sincronizados (Supabas
 
 * Valor fixo mensal: R$ 16.000,00, sempre pago integralmente, sem descontos automáticos.
 * Hora adicional = valor mensal ÷ divisor nominal (168h). As 168h são **só divisor**, não meta.
-* Faixas regulares: seg–sex, 08h30–12h e 13h30–18h (fuso America/Sao_Paulo).
-* Cada segundo trabalhado é classificado uma única vez: dentro de uma faixa regular = regular; fora = adicional
-  (antes das 08h30, entre 12h e 13h30 se houve trabalho, depois das 18h, fins de semana).
-  Sessões abertas com "Iniciar atividade adicional" seguem a mesma classificação por horário.
+* Faixas sugeridas: seg–sex, 08h30–12h e 13h30–18h (fuso America/Sao_Paulo). A soma delas define a **carga diária** (8h).
+* Regra de carga diária (padrão desde a v1.6.0): em dia útil, até 8h trabalhadas contam como regular, em qualquer horário;
+  o que passar de 8h é adicional. Ex.: 8h38 no dia = 8h regular + 38min adicional. Dia com menos de 8h fica todo regular, sem desconto.
+  Fins de semana e feriados são todo adicionais. Registros de "atividade adicional" são sempre adicionais (configurável na vigência).
+  Cada segundo é classificado uma única vez; o excedente é marcado no fim do dia (primeiro o tempo fora das faixas).
+* Regra antiga "pelo horário das faixas" continua disponível por vigência: dentro da faixa = regular; fora = adicional.
 * Pausas registradas (almoço e outras) não são trabalho. Não há compensação entre adicionais e ausências.
 * Valor dos adicionais = segundos adicionais ÷ 3600 × (valor ÷ divisor), em aritmética exata;
   arredondamento (meio para cima) só no valor final em centavos. Ex.: 1h30 → R$ 142,86; total R$ 16.142,86.
@@ -46,7 +48,7 @@ Proteções no banco (valem mesmo com PC e celular abertos ao mesmo tempo):
 ## Configuração (uma vez)
 
 1. Crie um projeto no [Supabase](https://supabase.com) (região São Paulo).
-2. No **SQL Editor**, cole e execute `supabase/migrations/001_init.sql` depois `002_aprovacao.sql`, `003_banco_horas.sql` e `004_vigencias.sql` (podem ser executados de novo sem problemas).
+2. No **SQL Editor**, cole e execute `supabase/migrations/001_init.sql` depois `002_aprovacao.sql`, `003_banco_horas.sql`, `004_vigencias.sql` e `005_carga_diaria.sql` (podem ser executados de novo sem problemas).
 3. Em **Authentication → Sign In / Providers → Email**, mantenha o e-mail habilitado. Se quiser pular a confirmação
    por e-mail no primeiro acesso, desative "Confirm email"; depois de criar sua conta, desative também
    "Allow new users to sign up" para que ninguém mais crie conta.

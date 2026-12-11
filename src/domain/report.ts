@@ -1,5 +1,5 @@
 import type { Segment, SettingsVersion, WorkSession } from './types';
-import { classifySession, hourlyRateExact, isIncomplete, settingsFor, summarizeMonth } from './calc';
+import { classifyAll, hourlyRateExact, isIncomplete, settingsFor, summarizeMonth } from './calc';
 import type { MonthSummary } from './calc';
 import type { BankResult } from './bank';
 import { localDate, localParts, pad, monthOf } from './time';
@@ -69,9 +69,10 @@ export function buildReport(month: string, sessions: WorkSession[], versions: Se
     return r;
   };
   const additionalPeriods: AdditionalPeriod[] = [];
+  const allSegs = classifyAll(sessions, versions);
   for (const s of [...sessions].sort((a, b) => a.start - b.start)) {
     const startDate = localDate(s.start, tz);
-    const segs: Segment[] = isIncomplete(s) ? [] : classifySession(s, versions);
+    const segs: Segment[] = isIncomplete(s) ? [] : allSegs.filter((g) => g.sessionId === s.id);
     const touchesMonth = monthOf(startDate) === month || segs.some((g) => monthOf(g.date) === month);
     if (!touchesMonth) continue;
     if (monthOf(startDate) === month) ensure(startDate).sessions.push({ session: s, pending: isIncomplete(s) });

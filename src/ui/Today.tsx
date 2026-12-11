@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { AppApi } from '../state/useApp';
 import { useNow } from '../state/useApp';
-import { classifySession, currentState, hourlyRateExact, isIncomplete, settingsFor, summarizeMonth } from '../domain/calc';
+import { classifyAll, currentState, hourlyRateExact, isIncomplete, settingsFor, summarizeMonth } from '../domain/calc';
 import { addDays, localDate, zonedToUtc } from '../domain/time';
 import { fmtDecimalHours, fmtDuration, fmtMoney, fmtRate } from '../domain/format';
 import { hhmm, hhmmRef } from '../domain/report';
@@ -9,6 +9,8 @@ import { currentMonth } from './util';
 import { lotsBefore, sumLots } from '../domain/bank';
 import { closedBankMonths } from '../state/bank';
 
+const SHOW_KEY = 'jornada-pj-mostrar-valores';
+const MASK = 'R$ •••••';
 const STATE_LABEL = { sem_registro: 'Sem registro hoje', trabalhando: 'Trabalhando', em_pausa: 'Em pausa', encerrada: 'Jornada encerrada' } as const;
 
 export function Today({ app }: { app: AppApi }) {
@@ -19,6 +21,9 @@ export function Today({ app }: { app: AppApi }) {
   const month = currentMonth(now, tz);
   const [note, setNote] = useState('');
   const [otherBreak, setOtherBreak] = useState(false);
+  const [showMoney, setShowMoney] = useState(() => localStorage.getItem(SHOW_KEY) === '1');
+  const toggleMoney = () => setShowMoney((v) => { localStorage.setItem(SHOW_KEY, v ? '0' : '1'); return !v; });
+  const money = (cents: number) => (showMoney ? fmtMoney(cents) : MASK);
 
   const st = currentState(sessions);
   const todays = useMemo(() => {
@@ -28,6 +33,7 @@ export function Today({ app }: { app: AppApi }) {
   const hadJourneyToday = sessions.some((s) => s.kind === 'jornada' && localDate(s.start, tz) === today);
   const summary = useMemo(() => summarizeMonth(month, sessions, versions, now), [month, sessions, versions, now]);
   const day = summary.days.find((d) => d.date === today);
+  const allSegs = useMemo(() => classifyAll(sessions, versions, now), [sessions, versions, now]);
   const lunchTaken = st.session?.breaks.some((b) => b.kind === 'almoco');
   const nextIsAdditional = st.state !== 'trabalhando' && st.state !== 'em_pausa' && hadJourneyToday;
   const cfg = settingsFor(today, versions);
@@ -65,23 +71,31 @@ export function Today({ app }: { app: AppApi }) {
         {pendingOld.length > 0 && <p className="warn">⚠ {pendingOld.length} registro(s) incompleto(s) em outros dias. Corrija em Histórico.</p>}
       </section>
 
+      <div className="money-toggle">
+        <button className="link eye" aria-pressed={showMoney} aria-label={showMoney ? 'Ocultar valores' : 'Mostrar valores'} title={showMoney ? 'Ocultar valores' : 'Mostrar valores'} onClick={toggleMoney}>
+          <EyeIcon open={showMoney} /> {showMoney ? 'Ocultar valores' : 'Mostrar valores'}
+        </button>
+      </div>
       <section className="grid">
         <Stat label="Regular hoje" value={fmtDuration(day?.regularSeconds ?? 0)} />
         <Stat label="Adicional hoje" value={fmtDuration(day?.additionalSeconds ?? 0)} accent />
         <Stat label="Intervalos hoje" value={fmtDuration(day?.breakSeconds ?? 0)} />
         <Stat label="Adicionais no mês" value={fmtDuration(summary.additionalSeconds)} sub={`${fmtDecimalHours(summary.additionalSeconds)} h decimais`} accent />
-        <Stat label="Valor adicionais no mês" value={fmtMoney(summary.additionalCents)} accent />
-        <Stat label="Valor fixo mensal" value={fmtMoney(summary.fixedCents)} />
+        <Stat label="Valor adicionais no mês" value={money(summary.additionalCents)} accent />
+        <Stat label="Valor fixo mensal" value={money(summary.fixedCents)} />
         <Stat label="Saldo banco de horas" value={fmtDuration(sumLots(lotsBefore(closedBankMonths(app.data), app.data?.bankAdjustments ?? [], versions)))} />
-        <Stat label="Total previsto (100% pago)" value={fmtMoney(summary.totalCents)} big />
+        <Stat label="Total previsto (100% pago)" value={money(summary.totalCents)} big />
       </section>
-      <p className="muted small">Hora adicional: {fmtMoney(cfg.monthlyFeeCents)} ÷ {cfg.divisorHours} = {fmtRate(hourlyRateExact(cfg))} (precisão total no cálculo). Valores incluem a sessão em andamento.</p>
+      <p className="muted small">{(cfg.rule ?? 'faixas') === 'diaria'
+        ? 'Em dia útil, até a carga do dia conta como regular (as faixas são sugestão); o que passar é adicional. Fim de semana e feriado são adicionais.'
+        : 'Só o tempo dentro das faixas é regular; fora delas é adicional.'}{' '}
+        {showMoney ? <>Hora adicional: {fmtMoney(cfg.monthlyFeeCents)} ÷ {cfg.divisorHours} = {fmtRate(hourlyRateExact(cfg))} (precisão total no cálculo). </> : null}Valores incluem a sessão em andamento.</p>
 
       <section className="card">
         <h3>Registros de hoje</h3>
         {todays.length === 0 && <p className="muted">Nenhum registro hoje.</p>}
         {todays.map((s) => {
-          const segs = classifySession(s, versions, s.end == null ? now : undefined).filter((g) => g.date === today);
+          const segs = allSegs.filter((g) => g.sessionId === s.id && g.date === today);
           return (
             <div key={s.id} className="session">
               <div><strong>{s.kind === 'adicional' ? 'Atividade adicional' : 'Jornada'}</strong> {hhmmRef(s.start, today, tz)} – {s.end ? hhmmRef(s.end, today, tz) : 'em andamento'}</div>
@@ -98,4 +112,14 @@ export function Today({ app }: { app: AppApi }) {
 
 function Stat({ label, value, sub, accent, big }: { label: string; value: string; sub?: string; accent?: boolean; big?: boolean }) {
   return <div className={`stat ${accent ? 'accent' : ''} ${big ? 'big' : ''}`}><div className="stat-label">{label}</div><div className="stat-value">{value}</div>{sub && <div className="stat-sub">{sub}</div>}</div>;
+}
+
+function EyeIcon({ open }: { open: boolean }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+      {!open && <line x1="3" y1="3" x2="21" y2="21" />}
+    </svg>
+  );
 }

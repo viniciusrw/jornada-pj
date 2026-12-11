@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AppApi } from '../state/useApp';
 import { useNow } from '../state/useApp';
-import { classifySession, isIncomplete, summarizeMonth } from '../domain/calc';
+import { classifyAll, isIncomplete, summarizeMonth } from '../domain/calc';
 import { daysOfMonth, localDate, weekday, zonedToUtc, addDays } from '../domain/time';
 import { fmtDuration } from '../domain/format';
 import { fmtDate, hhmm, hhmmRef, monthLabel } from '../domain/report';
@@ -19,6 +19,7 @@ export function History({ app }: { app: AppApi }) {
   const [editing, setEditing] = useState<WorkSession | 'jornada' | 'adicional' | null>(null);
   const [auditFor, setAuditFor] = useState<string | null>(null);
   const summary = useMemo(() => summarizeMonth(month, app.sessions, app.versions), [month, app.sessions, app.versions]);
+  const allSegs = useMemo(() => classifyAll(app.sessions, app.versions), [app.sessions, app.versions]);
   const closure = app.data?.closures.find((c) => c.month === month);
   const closed = closure?.status === 'fechado';
   const days = daysOfMonth(month);
@@ -64,7 +65,7 @@ export function History({ app }: { app: AppApi }) {
         </div>
         {daySessions.length === 0 && <p className="muted">Sem registros.</p>}
         {daySessions.map((s) => {
-          const segs = isIncomplete(s) ? [] : classifySession(s, app.versions).filter((g) => g.date === selected);
+          const segs = isIncomplete(s) ? [] : allSegs.filter((g) => g.sessionId === s.id && g.date === selected);
           return (
             <div key={s.id} className={`session ${isIncomplete(s) ? 'pending' : ''}`}>
               <div className="row-between">

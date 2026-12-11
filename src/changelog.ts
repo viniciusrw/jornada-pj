@@ -2,6 +2,12 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const CHANGELOG: Release[] = [
+  { version: '1.6.0', date: '2026-12-11', items: [
+    'Nova regra de carga diária: as faixas 08h30–12h e 13h30–18h viram sugestão; até 8h no dia útil é regular e só o excedente é adicional.',
+    'Fim de semana, feriado e registros de "atividade adicional" continuam todo adicionais.',
+    'Em Ajustes, cada vigência mostra e permite escolher a regra (carga diária ou pelas faixas).',
+    'Tela Hoje: valores em R$ ficam ocultos; toque no olho para mostrar ou esconder.',
+  ] },
   { version: '1.5.1', date: '2026-12-10', items: [
     'Botão "Sair" (logout) no topo da tela principal.',
   ] },

@@ -66,8 +66,79 @@ function seg(sessionId: string, date: string, start: number, end: number, catego
   return { sessionId, date, start, end, category, seconds: Math.round((end - start) / 1000) };
 }
 
+/** Classificação de uma sessão isolada pelo horário das faixas (sem a regra de carga diária). */
 export function classifySession(s: WorkSession, versions: SettingsVersion[], now?: number): Segment[] {
   return workIntervals(s, now).flatMap(([a, b]) => classifyInterval(s.id, a, b, versions));
+}
+
+/** Carga diária regular de uma data (soma das faixas do dia; 0 em fim de semana/feriado). */
+export function dailyQuota(date: string, versions: SettingsVersion[]): number {
+  const cfg = settingsFor(date, versions);
+  if (cfg.holidays?.[date]) return 0;
+  return (cfg.schedule[weekday(date)] || []).reduce((a, r) => a + parseHHMM(r.end) - parseHHMM(r.start), 0);
+}
+
+function splitSeg(g: Segment, at: number): [Segment, Segment] {
+  return [seg(g.sessionId, g.date, g.start, at, g.category), seg(g.sessionId, g.date, at, g.end, g.category)];
+}
+
+/**
+ * Classifica todas as sessões considerando a regra de cada dia.
+ * - Regra 'faixas': pelo horário.
+ * - Regra 'diaria': por dia útil, até a carga diária (ex. 8h) é regular e o excedente é adicional. Os minutos dentro
+ *   das faixas sugeridas contam primeiro; se faltar para a carga, minutos fora delas completam em ordem cronológica.
+ *   Fim de semana e feriado: tudo adicional. Sem compensação entre dias.
+ * Sessões incompletas são ignoradas, exceto a sessão aberta quando `now` é informado (painel ao vivo).
+ */
+export function classifyAll(sessions: WorkSession[], versions: SettingsVersion[], now?: number): Segment[] {
+  const kindOf = new Map<string, WorkSession['kind']>();
+  const raw: Segment[] = [];
+  for (const s of sessions) {
+    const live = s.end == null && now != null;
+    if (isIncomplete(s) && !live) continue;
+    kindOf.set(s.id, s.kind);
+    raw.push(...classifySession(s, versions, live ? now : undefined));
+  }
+  const byDate = new Map<string, Segment[]>();
+  for (const g of raw) { const l = byDate.get(g.date) ?? []; l.push(g); byDate.set(g.date, l); }
+  const out: Segment[] = [];
+  for (const [date, list] of byDate) {
+    const cfg = settingsFor(date, versions);
+    if (cfg.rule !== 'diaria') { out.push(...list); continue; }
+    const quota = dailyQuota(date, versions);
+    const extraAlways = cfg.extraAlwaysAdditional !== false;
+    const counts = (g: Segment) => !(extraAlways && kindOf.get(g.sessionId) === 'adicional');
+    const fixed = list.filter((g) => !counts(g)).map((g) => ({ ...g, category: 'adicional' as const }));
+    let pool = list.filter(counts).sort((a, b) => a.start - b.start);
+    // 1) regulares dentro das faixas (limitados à carga; o que passar vira adicional, do fim para o começo)
+    let regIn = pool.filter((g) => g.category === 'regular').reduce((a, g) => a + g.seconds, 0);
+    if (regIn > quota) {
+      let over = regIn - quota;
+      const next: Segment[] = [];
+      for (const g of [...pool].reverse()) {
+        if (over > 0 && g.category === 'regular') {
+          if (g.seconds <= over) { next.push({ ...g, category: 'adicional' }); over -= g.seconds; continue; }
+          const [a, b] = splitSeg(g, g.end - over * 1000);
+          next.push({ ...b, category: 'adicional' }, a); over = 0; continue;
+        }
+        next.push(g);
+      }
+      pool = next.reverse(); regIn = quota;
+    }
+    // 2) completa a carga com minutos fora das faixas, em ordem cronológica
+    let need = quota - regIn;
+    const res: Segment[] = [];
+    for (const g of pool) {
+      if (need > 0 && g.category === 'adicional') {
+        if (g.seconds <= need) { res.push({ ...g, category: 'regular' }); need -= g.seconds; continue; }
+        const [a, b] = splitSeg(g, g.start + need * 1000);
+        res.push({ ...a, category: 'regular' }, b); need = 0; continue;
+      }
+      res.push(g);
+    }
+    out.push(...res, ...fixed);
+  }
+  return out.sort((a, b) => a.start - b.start);
 }
 
 export function isIncomplete(s: WorkSession): boolean {
@@ -153,6 +224,7 @@ export function summarizeMonth(month: string, sessions: WorkSession[], versions:
     return x;
   };
   const tz = versions[0].timezone;
+  const counted: WorkSession[] = [];
   for (const s of sessions) {
     const incomplete = isIncomplete(s);
     const live = incomplete && now != null && isLiveCandidate(s);
@@ -161,16 +233,17 @@ export function summarizeMonth(month: string, sessions: WorkSession[], versions:
       if (monthOf(d) === month) { pendingSessions.push(s); getDay(d).pending = true; }
       if (!live) continue;
     }
-    for (const sg of classifySession(s, versions, live ? now : undefined)) {
-      if (monthOf(sg.date) !== month) continue;
-      const day = getDay(sg.date);
-      day.segments.push(sg);
-      if (sg.category === 'regular') day.regularSeconds += sg.seconds; else day.additionalSeconds += sg.seconds;
-      all.push(sg);
-    }
+    counted.push(s);
     for (const [d, secs] of breakSecondsByDate(s, versions, live ? now : undefined)) {
       if (monthOf(d) === month) getDay(d).breakSeconds += secs;
     }
+  }
+  for (const sg of classifyAll(counted, versions, now)) {
+    if (monthOf(sg.date) !== month) continue;
+    const day = getDay(sg.date);
+    day.segments.push(sg);
+    if (sg.category === 'regular') day.regularSeconds += sg.seconds; else day.additionalSeconds += sg.seconds;
+    all.push(sg);
   }
   const settings = settingsFor(`${month}-01`, versions);
   const add = additionalValue(all, versions);

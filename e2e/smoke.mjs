@@ -30,6 +30,10 @@ await page.getByRole('button', { name: 'Retornar do almoço' }).click();
 await page.clock.fastForward('05:30:00'); // até 19:00
 await page.getByRole('button', { name: 'Encerrar jornada' }).click();
 await page.getByText('Jornada encerrada').first().waitFor(); step('encerrou às 19h');
+const masked = await page.locator('.stat').allInnerTexts();
+if (!masked.find((s) => s.startsWith('Total previsto')).includes('R$ •••••')) throw new Error('valores deveriam começar ocultos');
+await page.getByRole('button', { name: 'Mostrar valores' }).click();
+step('valores em R$ ocultos por padrão; olho mostra');
 const stats = await page.locator('.stat').allInnerTexts();
 const get = (l) => stats.find((s) => s.startsWith(l));
 if (!get('Regular hoje').includes('8h00')) throw new Error('regular hoje: ' + get('Regular hoje'));

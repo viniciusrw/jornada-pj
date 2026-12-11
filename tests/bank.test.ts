@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { summarizeMonth, classifySession } from '../src/domain/calc';
+import { summarizeMonth, classifyAll } from '../src/domain/calc';
 import { applyBank, balanceBefore, currentBalance, lotsBefore, validateChoice, FULL } from '../src/domain/bank';
 import type { ClosedBankMonth } from '../src/domain/bank';
 import { DEFAULT_SETTINGS } from '../src/domain/types';
@@ -11,7 +11,7 @@ const at = (d: string, t: string) => zonedToUtc(d, parseHHMM(t), 'America/Sao_Pa
 const H = 3600;
 function month(sessions: WorkSession[], m = '2026-12') {
   const summary = summarizeMonth(m, sessions, V);
-  const segs = sessions.flatMap((s) => classifySession(s, V));
+  const segs = classifyAll(sessions, V);
   return { summary, segs };
 }
 // 10h adicionais: sábado 08h–18h
@@ -36,10 +36,10 @@ describe('Banco de horas', () => {
   it('resgate usa o valor do mês de origem, mais antigas primeiro', () => {
     // dez/26: 5h creditadas a 16000/168; jan/27 reajuste para 20000/168, 2h creditadas
     const V2 = [DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, effectiveFrom: '2027-01-01', monthlyFeeCents: 2_000_000 }];
-    const dec = applyBank(summarizeMonth('2026-12', ten, V2), ten.flatMap((s) => classifySession(s, V2)), V2, { paidPercent: 50, redeemSeconds: 0 }, []);
+    const dec = applyBank(summarizeMonth('2026-12', ten, V2), classifyAll(ten, V2), V2, { paidPercent: 50, redeemSeconds: 0 }, []);
     const closed: ClosedBankMonth[] = [{ month: '2026-12', creditSeconds: dec.creditSeconds, redeemSeconds: 0, creditRate: dec.creditRate }];
     const jan: WorkSession[] = [{ id: 'j', kind: 'jornada', start: at('2027-01-09', '09:00'), end: at('2027-01-09', '13:00'), breaks: [] }];
-    const js = summarizeMonth('2027-01', jan, V2), jsegs = jan.flatMap((s) => classifySession(s, V2));
+    const js = summarizeMonth('2027-01', jan, V2), jsegs = classifyAll(jan, V2);
     const janR = applyBank(js, jsegs, V2, { paidPercent: 50, redeemSeconds: 0 }, lotsBefore(closed, [], V2, '2027-01'));
     closed.push({ month: '2027-01', creditSeconds: janR.creditSeconds, redeemSeconds: 0, creditRate: janR.creditRate });
     expect(balanceBefore('2027-02', closed, [], V2)).toBe(7 * H);

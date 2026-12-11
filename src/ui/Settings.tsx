@@ -170,6 +170,7 @@ export function Settings({ app }: { app: AppApi }) {
       <section className="card">
         <h3>Parâmetros vigentes</h3>
         <p>{fmtMoney(current.monthlyFeeCents)} ÷ {current.divisorHours}h = {fmtRate(hourlyRateExact(current))} por hora adicional · fuso {current.timezone}</p>
+        <p className="small">{ruleText(current)}</p>
         <h4>Vigências</h4>
         <ul className="versions">{infos.map(({ v, status, until, redundant, deleteBlock, editBlock }) => (
           <li key={v.id ?? v.effectiveFrom} className={`version ${status}`}>
@@ -182,7 +183,7 @@ export function Settings({ app }: { app: AppApi }) {
                 <button className="link danger-link" disabled={!!deleteBlock || !v.id} title={deleteBlock ?? ''} onClick={() => removeVersion(v)}>excluir</button>
               </div>
             </div>
-            <div className="small">{fmtMoney(v.monthlyFeeCents)} · divisor {v.divisorHours}h · {v.schedule.map((d, i) => d.length ? `${WD[i].slice(0, 3)} ${d.map((r) => `${r.start}–${r.end}`).join(' e ')}` : null).filter(Boolean).join('; ')}</div>
+            <div className="small">{fmtMoney(v.monthlyFeeCents)} · divisor {v.divisorHours}h · {(v.rule ?? 'faixas') === 'diaria' ? 'carga diária' : 'pelas faixas'} · {v.schedule.map((d, i) => d.length ? `${WD[i].slice(0, 3)} ${d.map((r) => `${r.start}–${r.end}`).join(' e ')}` : null).filter(Boolean).join('; ')}</div>
             {(editBlock || deleteBlock) && <div className="muted small">🔒 {deleteBlock ?? editBlock}</div>}
           </li>
         ))}</ul>
@@ -196,7 +197,19 @@ export function Settings({ app }: { app: AppApi }) {
           <label>Valor fixo mensal (R$)<input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} /></label>
           <label>Divisor nominal (h)<input type="number" min="1" step="0.5" value={draft.divisorHours} onChange={(e) => setDraft({ ...draft, divisorHours: Number(e.target.value) })} /></label>
         </div>
-        <h4>Dias e faixas regulares</h4>
+        <div className="row">
+          <label>Como contar o horário regular
+            <select value={draft.rule ?? 'faixas'} onChange={(e) => setDraft({ ...draft, rule: e.target.value as 'faixas' | 'diaria' })}>
+              <option value="diaria">Carga diária (faixas são só sugestão)</option>
+              <option value="faixas">Pelo horário das faixas</option>
+            </select>
+          </label>
+        </div>
+        {(draft.rule ?? 'faixas') === 'diaria' && (
+          <label className="check"><input type="checkbox" checked={draft.extraAlwaysAdditional !== false} onChange={(e) => setDraft({ ...draft, extraAlwaysAdditional: e.target.checked })} /> Registro de “atividade adicional” é sempre adicional (não completa a carga do dia)</label>
+        )}
+        <p className="muted small">{ruleText(draft)}</p>
+        <h4>{(draft.rule ?? 'faixas') === 'diaria' ? 'Dias e faixas sugeridas (definem a carga de cada dia)' : 'Dias e faixas regulares'}</h4>
         {draft.schedule.map((day, d) => (
           <div key={d} className="sched-row">
             <span className="sched-day">{WD[d]}</span>
@@ -241,3 +254,14 @@ export function Settings({ app }: { app: AppApi }) {
     </div>
   );
 }
+
+function ruleText(v: SettingsVersion): string {
+  if ((v.rule ?? 'faixas') === 'faixas') return 'Regra: só o tempo dentro das faixas é regular; tudo fora delas é adicional.';
+  const loads = v.schedule.map((d) => d.reduce((a, r) => a + toMin(r.end) - toMin(r.start), 0));
+  const work = loads.filter((m) => m > 0);
+  const same = work.length > 0 && work.every((m) => m === work[0]);
+  const carga = same ? `${fmtMin(work[0])} por dia útil` : 'a soma das faixas de cada dia';
+  return `Regra: carga diária. Até ${carga} conta como regular, em qualquer horário; o que passar disso é adicional. Fins de semana e feriados são adicionais. Dia com menos horas não gera desconto.`;
+}
+function toMin(hhmm: string) { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; }
+function fmtMin(m: number) { return `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`; }

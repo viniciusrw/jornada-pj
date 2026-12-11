@@ -25,3 +25,22 @@ do $$ begin
   if not exists (select 1 from audit_log where action = 'exclusao_vigencia') or not exists (select 1 from audit_log where action = 'alteracao_vigencia') then raise exception 'FALHOU: audit vigência'; end if;
   raise notice 'OK  alterações e exclusões de vigência ficam no histórico';
 end $$;
+-- carga diária (005): simula base antiga (tudo 'faixas') e roda a migração de novo
+set session_replication_role = replica;
+update settings_versions set rule = 'faixas';
+set session_replication_role = default;
+\i supabase/migrations/005_carga_diaria.sql
+do $$ begin
+  if (select rule from settings_versions where user_id = '00000000-0000-0000-0000-00000000000b' and effective_from = '2000-01-01') <> 'faixas' then
+    raise exception 'FALHOU: vigência usada por mês fechado não deveria mudar de regra';
+  end if;
+  raise notice 'OK  vigência usada por mês fechado mantém a regra por faixas';
+end $$;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+insert into settings_versions(effective_from, monthly_fee_cents, divisor_hours, schedule) values ('2027-02-01', 1600000, 168, '[1]');
+reset role;
+do $$ begin
+  if (select rule from settings_versions where effective_from = '2027-02-01') <> 'diaria' then raise exception 'FALHOU: padrão diaria'; end if;
+  raise notice 'OK  nova vigência usa carga diária por padrão';
+end $$;

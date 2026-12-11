@@ -102,7 +102,7 @@ describe('Regras complementares', () => {
     expect(additionalValue(segs, V).cents).toBe(14286);
   });
   it('precisão de segundos', () => {
-    const d = day([sess(MON, '18:00', '18:00:59')], MON);
+    const d = day([sess(MON, '18:00', '18:00:59', { kind: 'adicional' })], MON);
     expect(d.additionalSeconds).toBe(59);
   });
   it('jornada atravessando a meia-noite divide por dia (sex → sáb)', () => {
@@ -113,7 +113,7 @@ describe('Regras complementares', () => {
     expect(segs.every((x) => x.category === 'adicional')).toBe(true);
   });
   it('virada de mês distribui entre os meses', () => {
-    const s = sess('2026-11-30', '23:00', '01:00', { endDate: '2026-12-01' });
+    const s = sess('2026-11-30', '23:00', '01:00', { endDate: '2026-12-01', kind: 'adicional' });
     expect(summarizeMonth('2026-11', [s], V).additionalSeconds).toBe(H);
     expect(summarizeMonth('2026-12', [s], V).additionalSeconds).toBe(H);
   });
@@ -167,5 +167,41 @@ describe('Feriados', () => {
     expect(h['2027-02-09']).toMatch(/Carnaval/);
     expect(h['2027-05-27']).toMatch(/Corpus Christi/);
     expect(holidayMap(DEFAULT_HOLIDAYS, 2027, 2027)['2027-02-09']).toBeUndefined();
+  });
+});
+
+import { classifyAll } from '../src/domain/calc';
+describe('Regra de carga diária (8h por dia útil; faixas são sugestão)', () => {
+  it('exemplo real: 08:29–18:27 com almoço 12:26–13:46 (8h38) → 8h regulares e 38min adicionais', () => {
+    const s = sess(MON, '08:29', '18:27', { breaks: [['12:26', '13:46']] });
+    const d = day([s], MON);
+    expect(d.regularSeconds).toBe(8 * H);
+    expect(d.additionalSeconds).toBe(38 * 60);
+    const segs = classifyAll([s], V).filter((g) => g.category === 'adicional').map((g) => [g.start, g.end]);
+    expect(segs).toEqual([[at(MON, '12:15'), at(MON, '12:26')], [at(MON, '18:00'), at(MON, '18:27')]]);
+  });
+  it('jornada com 7h e saída tarde: completa 8h antes de gerar adicional', () => {
+    const d = day([sess(MON, '09:30', '18:30', { breaks: [['12:00', '13:30']] })], MON); // 7h30 trabalhadas
+    expect(d.regularSeconds).toBe(7.5 * H); expect(d.additionalSeconds).toBe(0);
+  });
+  it('dia útil com menos de 8h: tudo regular, sem desconto e sem compensação de outro dia', () => {
+    const tue = '2026-12-08';
+    const m = summarizeMonth('2026-12', [sess(MON, '08:30', '20:00', { breaks: [['12:00', '13:30']] }), sess(tue, '08:30', '12:00')], V);
+    expect(m.days.find((x) => x.date === MON)!.additionalSeconds).toBe(2 * H);
+    expect(m.days.find((x) => x.date === tue)!.regularSeconds).toBe(3.5 * H);
+    expect(m.additionalSeconds).toBe(2 * H);
+  });
+  it('atividade adicional é sempre extra (padrão); nova sessão de jornada completa a carga', () => {
+    const base = sess(MON, '08:30', '16:00', { breaks: [['12:00', '13:30']] }); // 6h
+    expect(day([base, sess(MON, '20:00', '22:00', { kind: 'adicional' })], MON).additionalSeconds).toBe(2 * H);
+    expect(day([base, sess(MON, '20:00', '22:00', { kind: 'jornada' })], MON).additionalSeconds).toBe(0);
+    const VX = [{ ...DEFAULT_SETTINGS, extraAlwaysAdditional: false }];
+    const m = summarizeMonth('2026-12', [base, sess(MON, '20:00', '22:00', { kind: 'adicional' })], VX);
+    expect(m.additionalSeconds).toBe(0); expect(m.regularSeconds).toBe(8 * H);
+  });
+  it('regra por faixas (vigências antigas) continua disponível', () => {
+    const VF = [{ ...DEFAULT_SETTINGS, rule: 'faixas' as const }];
+    const m = summarizeMonth('2026-12', [sess(MON, '08:29', '18:27', { breaks: [['12:26', '13:46']] })], VF);
+    expect(m.regularSeconds).toBe(7 * H + 44 * 60); expect(m.additionalSeconds).toBe(54 * 60);
   });
 });

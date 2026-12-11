@@ -8,6 +8,14 @@ export interface SettingsVersion {
   timezone: string;               // America/Sao_Paulo
   /** índice 0 = domingo ... 6 = sábado */
   schedule: TimeRange[][];
+  /**
+   * Regra de apuração: 'diaria' = carga diária (soma das faixas do dia, ex. 8h) é regular e só o excedente é adicional;
+   * as faixas são sugestão e definem a carga. 'faixas' = classificação pelo horário (regra original).
+   * Ausente = 'faixas' (vigências e fechamentos antigos).
+   */
+  rule?: 'faixas' | 'diaria';
+  /** Na regra diária: atividade adicional (sessão iniciada como adicional) é sempre extra e não completa a carga. Padrão: true. */
+  extraAlwaysAdditional?: boolean;
   /** Feriados (data → nome) em que não há faixa regular: todo trabalho é adicional. Anexado pelo app. */
   holidays?: Record<string, string>;
 }
@@ -45,6 +53,8 @@ export interface Segment {
 
 export const DEFAULT_SETTINGS: SettingsVersion = {
   effectiveFrom: '2000-01-01',
+  rule: 'diaria',
+  extraAlwaysAdditional: true,
   monthlyFeeCents: 1_600_000,
   divisorHours: 168,
   timezone: 'America/Sao_Paulo',
