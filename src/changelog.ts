@@ -2,6 +2,9 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const CHANGELOG: Release[] = [
+  { version: '1.8.0', date: '2026-12-11', items: [
+    'Manual do aplicativo em Ajustes → Abrir manual: abas, lançamento de horas, histórico, relatório, fechamento, aprovação, banco de horas e vigências.',
+  ] },
   { version: '1.7.1', date: '2026-12-11', items: [
     'Aprovação volta a mostrar o banco de horas em horas (pagas no mês, para o banco, resgatadas e saldo). Valores em R$ continuam de fora.',
   ] },

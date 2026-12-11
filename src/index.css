@@ -97,3 +97,10 @@ button.logout { padding: 4px 10px; font-size: .8rem; border-radius: 99px; }
 .modal.simulate .approval-page { background: var(--bg); border-radius: 12px; padding: 8px; margin: 0; width: 100%; max-width: none; min-width: 0; box-sizing: border-box; }
 .modal-body.wide > * { min-width: 0; }
 .modal.simulate { padding: 8px; }
+.manual { line-height: 1.5; }
+.manual h3 { margin-top: 28px; border-top: 1px solid var(--line, #e5e7eb); padding-top: 16px; }
+.manual h4 { margin-top: 18px; }
+.manual li { margin: 4px 0; }
+.manual-top { position: sticky; top: -16px; background: inherit; padding: 8px 0; z-index: 1; }
+.manual-toc { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 4px; }
+.manual [id^="manual-"] { scroll-margin-top: 64px; }

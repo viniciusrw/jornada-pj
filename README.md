@@ -1,5 +1,7 @@
 # Jornada PJ
 
+Manual de uso (também disponível no app em Ajustes → Abrir manual): [docs/MANUAL.md](docs/MANUAL.md)
+
 Aplicativo web (PWA) para registrar a jornada de um profissional PJ e calcular horas adicionais.
 Funciona no PC e no celular, com uma única conta e dados sincronizados (Supabase).
 

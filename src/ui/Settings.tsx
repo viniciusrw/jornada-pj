@@ -9,6 +9,7 @@ import { fmtDate } from '../domain/report';
 import type { SettingsVersion, TimeRange } from '../domain/types';
 import { AuditDialog } from './History';
 import { DEFAULT_BODY, DEFAULT_SUBJECT } from './email';
+import { Manual } from './Manual';
 import { lotsBefore, rateAt, sumLots } from '../domain/bank';
 import { fmtDuration as fmtDur } from '../domain/format';
 import { monthLabel } from '../domain/report';
@@ -27,6 +28,7 @@ export function Settings({ app }: { app: AppApi }) {
   const today = localDate(now, tz);
   const current = settingsFor(today, app.versions);
   const [profile, setProfile] = useState(app.data?.profile ?? { professionalName: '', clientName: '' });
+  const [showManual, setShowManual] = useState(false);
   const [draft, setDraft] = useState<SettingsVersion>(() => ({ ...current, holidays: undefined, id: undefined, effectiveFrom: today, schedule: current.schedule.map((d) => d.map((r) => ({ ...r }))) }));
   const [fee, setFee] = useState((current.monthlyFeeCents / 100).toFixed(2).replace('.', ','));
   const [msg, setMsg] = useState<string | null>(null);
@@ -105,6 +107,12 @@ export function Settings({ app }: { app: AppApi }) {
 
   return (
     <div>
+      <section className="card manual-card">
+        <h3>Manual do aplicativo</h3>
+        <p className="muted small">Como lançar horas, usar o histórico, fechar o mês, enviar para aprovação e configurar o app.</p>
+        <button className="primary" onClick={() => setShowManual(true)}>📖 Abrir manual</button>
+      </section>
+      {showManual && <Manual onClose={() => setShowManual(false)} />}
       <section className="card">
         <h3>Perfil (para o relatório)</h3>
         <label>Nome do profissional<input value={profile.professionalName} onChange={(e) => setProfile({ ...profile, professionalName: e.target.value })} /></label>
