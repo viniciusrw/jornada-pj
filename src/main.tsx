@@ -1,7 +1,12 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
+import '@fontsource-variable/inter';
 import './index.css';
+import './theme-novo.css';
+import { applyVisual } from './visual';
+
+applyVisual();
 import App from './App';
 
 // Atualiza o app instalado assim que uma nova versão é publicada (sem ficar preso no cache).

@@ -116,3 +116,4 @@ button.logout { padding: 4px 10px; font-size: .8rem; border-radius: 99px; }
 .manual-top { position: sticky; top: -16px; background: inherit; padding: 8px 0; z-index: 1; }
 .manual-toc { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 4px; }
 .manual [id^="manual-"] { scroll-margin-top: 64px; }
+.ico-svg { display: none; }

@@ -2,6 +2,10 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const CHANGELOG: Release[] = [
+  { version: '1.9.0', date: '2026-12-13', items: [
+    'Visual novo: moldura escura, cartão do dia em destaque, botões em pílula, fonte Inter e ícones de traço nas abas.',
+    'Em Ajustes → Aparência, você escolhe entre o visual novo e o visual clássico (vale para cada aparelho).',
+  ] },
   { version: '1.8.1', date: '2026-12-13', items: [
     'Janelas (corrigir, simulação, manual, histórico) fecham com Esc e não deixam a página de fundo rolar.',
     'Contorno de foco visível ao usar teclado e destaque ao passar o mouse nos botões.',

@@ -10,6 +10,8 @@ import type { SettingsVersion, TimeRange } from '../domain/types';
 import { AuditDialog } from './History';
 import { DEFAULT_BODY, DEFAULT_SUBJECT } from './email';
 import { Manual } from './Manual';
+import { getVisual, setVisual } from '../visual';
+import type { Visual } from '../visual';
 import { lotsBefore, rateAt, sumLots } from '../domain/bank';
 import { fmtDuration as fmtDur } from '../domain/format';
 import { monthLabel } from '../domain/report';
@@ -29,6 +31,8 @@ export function Settings({ app }: { app: AppApi }) {
   const current = settingsFor(today, app.versions);
   const [profile, setProfile] = useState(app.data?.profile ?? { professionalName: '', clientName: '' });
   const [showManual, setShowManual] = useState(false);
+  const [visual, setVisualState] = useState<Visual>(getVisual);
+  const chooseVisual = (v: Visual) => { setVisual(v); setVisualState(v); };
   const [draft, setDraft] = useState<SettingsVersion>(() => ({ ...current, holidays: undefined, id: undefined, effectiveFrom: today, schedule: current.schedule.map((d) => d.map((r) => ({ ...r }))) }));
   const [fee, setFee] = useState((current.monthlyFeeCents / 100).toFixed(2).replace('.', ','));
   const [msg, setMsg] = useState<string | null>(null);
@@ -113,6 +117,14 @@ export function Settings({ app }: { app: AppApi }) {
         <button className="primary" onClick={() => setShowManual(true)}>📖 Abrir manual</button>
       </section>
       {showManual && <Manual onClose={() => setShowManual(false)} />}
+      <section className="card">
+        <h3>Aparência</h3>
+        <p className="muted small">Vale para este aparelho. Você pode voltar ao visual clássico quando quiser.</p>
+        <div className="actions" role="radiogroup" aria-label="Visual do aplicativo">
+          <button role="radio" aria-checked={visual === 'novo'} className={visual === 'novo' ? 'primary' : ''} onClick={() => chooseVisual('novo')}>Visual novo</button>
+          <button role="radio" aria-checked={visual === 'classico'} className={visual === 'classico' ? 'primary' : ''} onClick={() => chooseVisual('classico')}>Visual clássico</button>
+        </div>
+      </section>
       <section className="card">
         <h3>Perfil (para o relatório)</h3>
         <label>Nome do profissional<input value={profile.professionalName} onChange={(e) => setProfile({ ...profile, professionalName: e.target.value })} /></label>

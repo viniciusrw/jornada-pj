@@ -1,0 +1,135 @@
+/* Visual “novo” (inspirado em fintech): noite violeta-escura emoldurando superfícies claras,
+   uma única cor de ação (índigo) e pílulas translúcidas para o resto. Ativo com html[data-visual="novo"].
+   O visual clássico é o index.css sem estas regras. */
+html[data-visual="novo"] {
+  --night: #171721; --night-raised: #1e1e2a; --on-dark: #ededf3; --fog: #c3c3cc;
+  --ink: #28253b; --ink-2: #554e7b; --lavender: #edecfb; --periwinkle: #9cb4e8;
+  --bg: #f6f6fa; --card: #ffffff; --fg: var(--ink); --muted: #625b86; --line: #e4e3ef;
+  --primary: #4c5fe0; --primary-tint: rgba(82, 102, 235, .1); --primary-tint-2: rgba(82, 102, 235, .18);
+  --accent: #9a4a07; --accent-bg: #fbf0e4; --reg: #eef0fd; --danger: #b42318; --ok: #1f7a4a;
+  --radius: 14px;
+  font-family: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-feature-settings: "cv11", "ss01";
+  font-weight: 400;
+}
+@media (prefers-color-scheme: dark) {
+  html[data-visual="novo"] {
+    --bg: var(--night); --card: var(--night-raised); --fg: var(--on-dark); --muted: var(--fog); --line: #2e2d3e;
+    --primary: #8193ff; --primary-tint: rgba(156, 180, 232, .16); --primary-tint-2: rgba(156, 180, 232, .26);
+    --lavender: #262536; --reg: #23253d; --accent: #f0b46a; --accent-bg: #33281c; --danger: #ff8a80; --ok: #6fd3a0;
+  }
+}
+html[data-visual="novo"] body { background: var(--bg); }
+html[data-visual="novo"] strong, html[data-visual="novo"] b, html[data-visual="novo"] th { font-weight: 560; }
+html[data-visual="novo"] h1, html[data-visual="novo"] h2, html[data-visual="novo"] h3, html[data-visual="novo"] h4 { font-weight: 520; letter-spacing: .005em; }
+html[data-visual="novo"] h3 { font-size: 1.05rem; }
+
+/* Moldura noturna: cabeçalho e barra de abas */
+html[data-visual="novo"] .app { padding-top: 0; }
+html[data-visual="novo"] .app > header {
+  position: sticky; top: 0; z-index: 5; margin: 0 -12px 8px; padding: 14px 16px;
+  padding-top: max(14px, env(safe-area-inset-top));
+  background: var(--night); color: var(--on-dark);
+}
+html[data-visual="novo"] .app > header h1 { font-weight: 520; font-size: 1.15rem; letter-spacing: .01em; }
+html[data-visual="novo"] .sync { background: rgba(175, 178, 206, .18); color: var(--fog); border: 1px solid rgba(175, 178, 206, .3); padding: 3px 10px; }
+html[data-visual="novo"] .sync.on { color: #a8e6c4; } html[data-visual="novo"] .sync.off { color: #ffb4ab; }
+html[data-visual="novo"] button.logout { background: rgba(175, 178, 206, .18); color: var(--on-dark); border: 1px solid rgba(175, 178, 206, .3); }
+html[data-visual="novo"] .tabs { background: var(--night); border-top: none; }
+html[data-visual="novo"] .tabs button { color: var(--fog); padding: 9px 0 10px; font-weight: 450; }
+html[data-visual="novo"] .tabs button.active { color: #fff; font-weight: 560; }
+html[data-visual="novo"] .tabs button.active span { background: rgba(156, 180, 232, .22); border-radius: 99px; padding: 0 14px; }
+html[data-visual="novo"] .tabs button:not(:disabled):hover { color: #fff; }
+
+/* Superfícies: separação por preenchimento, sem sombras fortes */
+html[data-visual="novo"] .card { border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; box-shadow: 0 1px 2px rgba(40, 37, 59, .04); }
+html[data-visual="novo"] .stat { border: none; border-radius: var(--radius); background: var(--card); box-shadow: 0 0 0 1px var(--line); padding: 12px 14px; }
+html[data-visual="novo"] .stat-label { color: var(--muted); font-size: .74rem; letter-spacing: .02em; text-transform: uppercase; font-weight: 500; }
+html[data-visual="novo"] .stat-value { font-weight: 480; font-size: 1.35rem; letter-spacing: .005em; }
+html[data-visual="novo"] .stat.big { background: var(--night); box-shadow: none; }
+html[data-visual="novo"] .stat.big .stat-label { color: var(--fog); }
+html[data-visual="novo"] .stat.big .stat-value { color: var(--on-dark); font-size: 1.8rem; }
+html[data-visual="novo"] .stat.accent .stat-value { color: var(--accent); }
+
+/* Cartão de status do dia: superfície noturna, relógio como número de destaque */
+html[data-visual="novo"] .card.status { background: var(--night); color: var(--on-dark); border-color: var(--night); }
+html[data-visual="novo"] .card.status .muted { color: var(--fog); }
+html[data-visual="novo"] .card.status .clock { font-weight: 420; font-size: 2.4rem; letter-spacing: .01em; }
+html[data-visual="novo"] .card.status label { color: var(--fog); }
+html[data-visual="novo"] .card.status input { background: rgba(255, 255, 255, .06); border-color: rgba(175, 178, 206, .3); color: var(--on-dark); }
+html[data-visual="novo"] .card.status input::placeholder { color: #9d9db0; }
+html[data-visual="novo"] .card.status .highlight { color: #f3c58b; }
+html[data-visual="novo"] .card.status .highlight input { border-color: #f3c58b; background: rgba(243, 197, 139, .1); }
+html[data-visual="novo"] .card.status .warn { background: rgba(243, 197, 139, .14); color: #f3c58b; }
+html[data-visual="novo"] .badge { background: rgba(175, 178, 206, .2); color: var(--on-dark); font-weight: 520; }
+html[data-visual="novo"] .status-trabalhando .badge { background: rgba(111, 211, 160, .2); color: #a8e6c4; }
+html[data-visual="novo"] .status-em_pausa .badge { background: rgba(243, 197, 139, .2); color: #f3c58b; }
+html[data-visual="novo"] .card.status button:not(.primary):not(.accent):not(.danger) { background: rgba(175, 178, 206, .18); color: var(--on-dark); border: 1px solid rgba(175, 178, 206, .3); }
+html[data-visual="novo"] .card.status button.danger { background: rgba(255, 138, 128, .14); color: #ffb4ab; }
+
+/* Botões em pílula: uma ação sólida, o resto translúcido */
+html[data-visual="novo"] button, html[data-visual="novo"] a.button {
+  border-radius: 999px; border: 1px solid transparent; background: var(--primary-tint); color: var(--fg);
+  padding: 10px 18px; font-weight: 450; min-height: 40px;
+}
+html[data-visual="novo"] button:not(:disabled):hover, html[data-visual="novo"] a.button:hover { background: var(--primary-tint-2); filter: none; border-color: transparent; }
+html[data-visual="novo"] button.primary, html[data-visual="novo"] a.button.primary { background: var(--primary); color: #fff; }
+html[data-visual="novo"] button.primary:not(:disabled):hover, html[data-visual="novo"] a.button.primary:hover { background: color-mix(in srgb, var(--primary) 88%, #000); }
+html[data-visual="novo"] button.accent { background: #b45f12; color: #fff; }
+html[data-visual="novo"] button.danger { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); }
+html[data-visual="novo"] button.danger:not(:disabled):hover { background: color-mix(in srgb, var(--danger) 18%, transparent); }
+html[data-visual="novo"] button.big { min-height: 52px; font-size: 1.02rem; font-weight: 520; }
+html[data-visual="novo"] button.link, html[data-visual="novo"] .tabs button, html[data-visual="novo"] .cal-day { min-height: 0; }
+html[data-visual="novo"] button.link { background: none; padding: 4px 8px; color: var(--primary); font-weight: 500; }
+html[data-visual="novo"] button.link:not(:disabled):hover { background: var(--primary-tint); text-decoration: none; }
+html[data-visual="novo"] .tabs button { background: none; border-radius: 0; }
+
+/* Formulários */
+html[data-visual="novo"] input, html[data-visual="novo"] select, html[data-visual="novo"] textarea { border-radius: 10px; border-color: var(--line); padding: 10px 12px; }
+html[data-visual="novo"] input:focus-visible, html[data-visual="novo"] select:focus-visible, html[data-visual="novo"] textarea:focus-visible { outline: 2px solid var(--primary); outline-offset: 0; border-color: var(--primary); }
+html[data-visual="novo"] label { color: var(--muted); font-weight: 450; }
+
+/* Avisos e marcadores */
+html[data-visual="novo"] .info { background: var(--lavender); color: var(--fg); border-radius: 12px; }
+html[data-visual="novo"] .warn { border-radius: 12px; }
+html[data-visual="novo"] .banner { background: color-mix(in srgb, var(--danger) 12%, var(--card)); color: var(--danger); border-radius: 12px; }
+html[data-visual="novo"] .seg { border-radius: 99px; padding: 2px 8px; }
+html[data-visual="novo"] .seg.regular { background: var(--reg); color: var(--ink-2); }
+html[data-visual="novo"] .steps span, html[data-visual="novo"] .vbadge { background: var(--lavender); color: var(--muted); font-weight: 500; }
+html[data-visual="novo"] .steps .cur, html[data-visual="novo"] .vbadge.futura { background: var(--primary-tint-2); color: var(--primary); }
+
+/* Calendário */
+html[data-visual="novo"] .cal-day { border-radius: 10px; background: var(--card); border: 1px solid var(--line); padding: 6px; }
+html[data-visual="novo"] .cal-day.weekend { background: var(--lavender); }
+html[data-visual="novo"] .cal-day.sel { outline: 2px solid var(--primary); outline-offset: 0; }
+html[data-visual="novo"] .cal-num { font-weight: 520; }
+
+/* Tabelas */
+html[data-visual="novo"] .grid-table th { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 520; }
+html[data-visual="novo"] .kv tr.total th, html[data-visual="novo"] .kv tr.total td { font-weight: 600; }
+
+/* Janelas */
+html[data-visual="novo"] .modal { background: rgba(23, 23, 33, .55); backdrop-filter: blur(2px); }
+html[data-visual="novo"] .modal-body.card, html[data-visual="novo"] .modal-body .card { border-radius: 16px; box-shadow: 0 10px 30px rgba(23, 23, 33, .18); }
+
+/* Login */
+html[data-visual="novo"] .login h1 { font-weight: 520; }
+
+@media print {
+  html[data-visual="novo"] { --bg: #fff; --card: #fff; --fg: #000; --muted: #444; --line: #bbb; --lavender: #fff; --reg: #fff; --accent-bg: #fff; }
+  html[data-visual="novo"] .card, html[data-visual="novo"] .stat { box-shadow: none; }
+}
+html[data-visual="novo"] .ico-emoji { display: none; }
+html[data-visual="novo"] .ico-svg { display: block; }
+html[data-visual="novo"] .tabs button .ico { display: flex; justify-content: center; font-size: 1rem; height: 28px; align-items: center; }
+html[data-visual="novo"] .tabs button.active .ico { background: rgba(156, 180, 232, .22); border-radius: 99px; padding: 0 16px; }
+html[data-visual="novo"] .tabs button.active span { background: none; padding: 0; }
+html[data-visual="novo"] .tabs button.active .ico { background: rgba(156, 180, 232, .22); padding: 0 16px; }
+html[data-visual="novo"] .tabs button:not(:disabled):hover, html[data-visual="novo"] .tabs button:hover { background: none; }
+@media (prefers-color-scheme: dark) {
+  html[data-visual="novo"] .app > header, html[data-visual="novo"] .tabs { background: #12121a; }
+  html[data-visual="novo"] .app > header { border-bottom: 1px solid #2e2d3e; }
+  html[data-visual="novo"] .tabs { border-top: 1px solid #2e2d3e; }
+  html[data-visual="novo"] .card.status, html[data-visual="novo"] .stat.big { background: #232235; border-color: #2e2d3e; }
+}
+@media (prefers-color-scheme: dark) { html[data-visual="novo"] .seg.regular { color: #c9cdf5; } }

@@ -143,6 +143,10 @@ O aprovador não precisa de conta. Ele abre o link, informa o nome e toca em **A
 
 Abre este manual.
 
+### Aparência
+
+Escolha **Visual novo**, com moldura escura e botões em pílula, ou **Visual clássico**, o visual anterior do app. A escolha vale para cada aparelho e pode ser trocada a qualquer momento. Os dois seguem o modo claro ou escuro do aparelho.
+
 ### Perfil (para o relatório)
 
 Informe **Nome do profissional** e **Cliente**, que aparecem no relatório, e toque em **Salvar perfil**.
