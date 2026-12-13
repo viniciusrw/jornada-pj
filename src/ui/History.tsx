@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AppApi } from '../state/useApp';
 import { useNow } from '../state/useApp';
-import { classifyAll, isIncomplete, summarizeMonth } from '../domain/calc';
+import { classifyAll, isIncomplete, ongoingSession, summarizeMonth } from '../domain/calc';
 import { daysOfMonth, localDate, weekday, zonedToUtc, addDays } from '../domain/time';
 import { fmtDuration } from '../domain/format';
 import { fmtDate, hhmm, hhmmRef, monthLabel } from '../domain/report';
@@ -10,6 +10,9 @@ import { repo } from '../data';
 import type { AuditEntry } from '../data/repo';
 import { SessionEditor } from './Editor';
 import { currentMonth, shiftMonth } from './util';
+import { Dialog } from './Dialog';
+
+const WEEKDAYS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 
 export function History({ app }: { app: AppApi }) {
   const now = useNow(30000);
@@ -18,7 +21,9 @@ export function History({ app }: { app: AppApi }) {
   const [selected, setSelected] = useState<string>(() => localDate(now, tz));
   const [editing, setEditing] = useState<WorkSession | 'jornada' | 'adicional' | null>(null);
   const [auditFor, setAuditFor] = useState<string | null>(null);
-  const summary = useMemo(() => summarizeMonth(month, app.sessions, app.versions), [month, app.sessions, app.versions]);
+  // a sessão em andamento (aberta agora) não é pendência
+  const ongoing = ongoingSession(app.sessions, now);
+  const summary = useMemo(() => summarizeMonth(month, app.sessions, app.versions, undefined, ongoing?.id), [month, app.sessions, app.versions, ongoing?.id]);
   const allSegs = useMemo(() => classifyAll(app.sessions, app.versions), [app.sessions, app.versions]);
   const closure = app.data?.closures.find((c) => c.month === month);
   const closed = closure?.status === 'fechado';
@@ -28,27 +33,33 @@ export function History({ app }: { app: AppApi }) {
 
   const a = zonedToUtc(selected, 0, tz), b = zonedToUtc(addDays(selected, 1), 0, tz);
   const daySessions = app.sessions.filter((s) => s.start < b && (s.end ?? s.start + 1) > a);
-  // a sessão em andamento (aberta agora) não é pendência
-  const openNow = app.sessions.find((x) => x.end == null);
-  const pendingAll = app.sessions.filter((x) => isIncomplete(x) && !(x === openNow && localDate(x.start, tz) === localDate(now, tz)));
+  const pendingAll = app.sessions.filter((x) => isIncomplete(x) && x !== ongoing);
 
   return (
     <div>
       <div className="month-nav">
-        <button onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
-        <h2>{monthLabel(month)}</h2>
-        <button onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
+        <button aria-label="Mês anterior" onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
+        <h2 aria-live="polite">{monthLabel(month)}</h2>
+        <button aria-label="Próximo mês" onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
       </div>
       {closed && <p className="info">🔒 Mês fechado. Para alterar registros, reabra-o na aba Relatório.</p>}
       {pendingAll.length > 0 && <div className="warn">⚠ Registros incompletos: {pendingAll.map((s) => <button key={s.id} className="link" onClick={() => { const d = localDate(s.start, tz); setMonth(d.slice(0, 7)); setSelected(d); }}>{fmtDate(localDate(s.start, tz))}</button>)}</div>}
-      <div className="calendar">
-        {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((w, i) => <div key={i} className="cal-head">{w}</div>)}
+      <div className="calendar" role="group" aria-label={`Calendário de ${monthLabel(month)}`}>
+        {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((w, i) => <div key={i} className="cal-head" aria-hidden="true">{w}</div>)}
         {Array.from({ length: lead }, (_, i) => <div key={'e' + i} />)}
         {days.map((d) => {
           const info = dayInfo(d);
+          const hol = app.versions[0].holidays?.[d];
+          const label = [
+            `${Number(d.slice(8))} de ${monthLabel(month).split(' de ')[0].toLowerCase()}, ${WEEKDAYS[weekday(d)]}`,
+            hol && `feriado: ${hol}`,
+            info && info.regularSeconds > 0 && `${fmtDuration(info.regularSeconds)} regulares`,
+            info && info.additionalSeconds > 0 && `${fmtDuration(info.additionalSeconds)} adicionais`,
+            info?.pending && 'registro incompleto',
+          ].filter(Boolean).join(', ');
           return (
-            <button key={d} title={app.versions[0].holidays?.[d]} className={`cal-day ${d === selected ? 'sel' : ''} ${info?.pending ? 'pending' : ''} ${[0, 6].includes(weekday(d)) || app.versions[0].holidays?.[d] ? 'weekend' : ''}`} onClick={() => setSelected(d)}>
-              <span className="cal-num">{Number(d.slice(8))}{app.versions[0].holidays?.[d] && <span className="hol"> F</span>}</span>
+            <button key={d} title={hol} aria-label={label} aria-pressed={d === selected} className={`cal-day ${d === selected ? 'sel' : ''} ${info?.pending ? 'pending' : ''} ${[0, 6].includes(weekday(d)) || app.versions[0].holidays?.[d] ? 'weekend' : ''}`} onClick={() => setSelected(d)}>
+              <span className="cal-num" aria-hidden="true">{Number(d.slice(8))}{app.versions[0].holidays?.[d] && <span className="hol"> F</span>}</span>
               {info && info.regularSeconds > 0 && <span className="cal-r">{fmtDuration(info.regularSeconds)}</span>}
               {info && info.additionalSeconds > 0 && <span className="cal-a">+{fmtDuration(info.additionalSeconds)}</span>}
               {info?.pending && <span className="cal-p">!</span>}
@@ -61,23 +72,25 @@ export function History({ app }: { app: AppApi }) {
       <section className="card">
         <div className="row-between">
           <h3>{fmtDate(selected)}{app.versions[0].holidays?.[selected] && <span className="hol"> · {app.versions[0].holidays[selected]}</span>}</h3>
-          {!closed && <div className="actions" style={{ marginTop: 0 }}><button onClick={() => setEditing('jornada')}>+ Jornada</button><button onClick={() => setEditing('adicional')}>+ Atividade adicional</button></div>}
+          {!closed && <div className="inline-actions"><button onClick={() => setEditing('jornada')}>+ Jornada</button><button onClick={() => setEditing('adicional')}>+ Atividade adicional</button></div>}
         </div>
         {daySessions.length === 0 && <p className="muted">Sem registros.</p>}
         {daySessions.map((s) => {
+          const live = s === ongoing;
+          const pend = isIncomplete(s) && !live;
           const segs = isIncomplete(s) ? [] : allSegs.filter((g) => g.sessionId === s.id && g.date === selected);
           return (
-            <div key={s.id} className={`session ${isIncomplete(s) ? 'pending' : ''}`}>
+            <div key={s.id} className={`session ${pend ? 'pending' : ''}`}>
               <div className="row-between">
-                <div><strong>{s.kind === 'adicional' ? 'Atividade adicional' : 'Jornada'}</strong> {hhmmRef(s.start, selected, tz)} – {s.end ? hhmmRef(s.end, selected, tz) : <span className="error">sem encerramento</span>}</div>
-                <div>
-                  {!closed && <button className="link" onClick={() => setEditing(s)}>corrigir</button>}
-                  <button className="link" onClick={() => setAuditFor(s.id)}>histórico</button>
+                <div><strong>{s.kind === 'adicional' ? 'Atividade adicional' : 'Jornada'}</strong> {hhmmRef(s.start, selected, tz)} – {s.end ? hhmmRef(s.end, selected, tz) : live ? 'em andamento' : <span className="error">sem encerramento</span>}</div>
+                <div className="inline-actions">
+                  {!closed && <button className="link" onClick={() => setEditing(s)}>Corrigir</button>}
+                  <button className="link" onClick={() => setAuditFor(s.id)}>Ver alterações</button>
                 </div>
               </div>
-              {s.breaks.map((b) => <div key={b.id} className="muted">↳ {b.kind === 'almoco' ? 'Almoço' : 'Pausa'} {hhmmRef(b.start, selected, tz)} – {b.end ? hhmmRef(b.end, selected, tz) : <span className="error">sem retorno</span>}{b.note ? ` · ${b.note}` : ''}</div>)}
+              {s.breaks.map((b) => <div key={b.id} className="muted">↳ {b.kind === 'almoco' ? 'Almoço' : 'Pausa'} {hhmmRef(b.start, selected, tz)} – {b.end ? hhmmRef(b.end, selected, tz) : live ? 'em andamento' : <span className="error">sem retorno</span>}{b.note ? ` · ${b.note}` : ''}</div>)}
               {s.note && <div className="note">📝 {s.note}</div>}
-              {isIncomplete(s) && <div className="warn small">Registro incompleto: não entra nos totais até ser corrigido.</div>}
+              {pend && <div className="warn small">Registro incompleto: não entra nos totais até ser corrigido.</div>}
               <div className="segs">{segs.map((g, i) => <span key={i} className={`seg ${g.category}`}>{hhmm(g.start, tz)}–{hhmm(g.end, tz)} {g.category} ({fmtDuration(g.seconds)})</span>)}</div>
             </div>
           );
@@ -104,10 +117,8 @@ export function AuditDialog({ entityIds, tz, onClose }: { entityIds?: string[]; 
   const [rows, setRows] = useState<AuditEntry[] | null>(null);
   useEffect(() => { repo.audit().then((r) => setRows(entityIds ? r.filter((x) => entityIds.includes(x.entityId)) : r)); }, [entityIds]);
   return (
-    <div className="modal" role="dialog" aria-modal="true">
-      <div className="modal-body card">
-        <h3>Histórico de alterações</h3>
-        {!rows && <p className="muted">Carregando…</p>}
+    <Dialog title="Histórico de alterações" onClose={onClose}>
+        {!rows && <p className="muted" aria-live="polite">Carregando…</p>}
         {rows?.length === 0 && <p className="muted">Nada registrado.</p>}
         <ul className="audit">
           {rows?.map((r) => (
@@ -119,7 +130,6 @@ export function AuditDialog({ entityIds, tz, onClose }: { entityIds?: string[]; 
           ))}
         </ul>
         <button onClick={onClose}>Fechar</button>
-      </div>
-    </div>
+    </Dialog>
   );
 }

@@ -38,8 +38,8 @@ export function ApprovalPage({ token, preview }: { token: string; preview?: Mont
     finally { setBusy(false); }
   }
 
-  if (data === undefined) return <div className="center muted">Carregando…</div>;
-  if (!data || !report) return <div className="login"><h1>Jornada PJ</h1><p className="error">{err ?? 'Link de aprovação inválido ou expirado.'}</p></div>;
+  if (data === undefined) return <div className="center muted" role="status">Carregando…</div>;
+  if (!data || !report) return <div className="login"><h1>Jornada PJ</h1><p className="error" role="alert">{err ?? 'Link de aprovação inválido ou expirado. Peça ao profissional um novo link.'}</p></div>;
 
   return (
     <div className="app approval-page">
@@ -51,16 +51,16 @@ export function ApprovalPage({ token, preview }: { token: string; preview?: Mont
         <p className="muted small">{preview ? 'Simulação: data do envio aparece aqui.' : <>Enviado em {fmtDate(localDate(data.sentAt, TZ))} {hhmm(data.sentAt, TZ)}.</>}</p>
         {data.status === 'pendente' ? (
           <>
-            <label>Seu nome<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+            <label>Seu nome<input name="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></label>
             <label>Comentário {`(obrigatório para solicitar ajuste)`}<textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
-            {err && <p className="error">{err}</p>}
+            {err && <p className="error" role="alert">{err}</p>}
             <div className="actions">
-              <button className="primary big" disabled={busy} onClick={() => decide('aprovado')}>Aprovar</button>
-              <button className="danger big" disabled={busy} onClick={() => decide('ajuste_solicitado')}>Solicitar ajuste</button>
+              <button className="primary big" disabled={busy} aria-busy={busy} onClick={() => decide('aprovado')}>Aprovar relatório</button>
+              <button className="big" disabled={busy} aria-busy={busy} onClick={() => decide('ajuste_solicitado')}>Solicitar ajuste</button>
             </div>
           </>
         ) : (
-          <p className={`info ap-${data.status}`}>
+          <p className={`info ap-${data.status}`} role="status">
             {data.status === 'aprovado' && <>✅ Aprovado por <strong>{data.deciderName}</strong> em {fmtDate(localDate(data.decidedAt!, TZ))} {hhmm(data.decidedAt!, TZ)}.</>}
             {data.status === 'ajuste_solicitado' && <>✏️ Ajuste solicitado por <strong>{data.deciderName}</strong> em {fmtDate(localDate(data.decidedAt!, TZ))} {hhmm(data.decidedAt!, TZ)}. O profissional fará as correções e enviará um novo link.</>}
             {data.status === 'cancelado' && <>Este envio foi cancelado pelo profissional. Aguarde um novo link.</>}

@@ -25,7 +25,7 @@ function MainApp() {
   const showNews = seen !== APP_VERSION;
   const dismissNews = () => { localStorage.setItem('jornada-pj-versao-vista', APP_VERSION); setSeen(APP_VERSION); };
 
-  if (app.user === undefined) return <div className="center muted">Carregando…</div>;
+  if (app.user === undefined) return <div className="center muted" role="status">Carregando…</div>;
   if (app.user === null) return <Login />;
 
   return (
@@ -33,22 +33,22 @@ function MainApp() {
       <header className="no-print">
         <h1>Jornada PJ</h1>
         <div className="header-right">
-          <span className={`sync ${app.online ? 'on' : 'off'}`}>{repo.mode === 'local' ? 'modo local' : app.online ? 'sincronizado' : 'sem conexão'}</span>
+          <span className={`sync ${app.online ? 'on' : 'off'}`} role="status">{repo.mode === 'local' ? 'modo local' : app.online ? 'sincronizado' : 'sem conexão'}</span>
           {repo.mode === 'supabase' && <button className="logout" title={app.user?.email ?? ''} onClick={() => confirm('Sair da conta neste dispositivo?') && repo.signOut()}>Sair</button>}
         </div>
       </header>
-      {!app.online && <p className="warn no-print">Sem conexão: os dados exibidos podem estar desatualizados e novos registros só podem ser feitos com internet, para evitar conflitos entre dispositivos.</p>}
+      {!app.online && <p className="warn no-print" role="status">Sem conexão: os dados exibidos podem estar desatualizados e novos registros só podem ser feitos com internet, para evitar conflitos entre dispositivos.</p>}
       {showNews && (
-        <div className="info no-print news">
+        <section className="info no-print news" aria-label="Novidades da versão">
           <strong>Novidades da versão {APP_VERSION}:</strong>
           <ul className="small">{CHANGELOG[0].items.map((t, i) => <li key={i}>{t}</li>)}</ul>
-          <button className="link" onClick={() => { dismissNews(); setTab('config'); setTimeout(() => document.getElementById('novidades')?.scrollIntoView(), 50); }}>ver todas</button>
-          <button className="link" onClick={dismissNews}>ok, entendi</button>
-        </div>
+          <button className="link" onClick={() => { dismissNews(); setTab('config'); setTimeout(() => document.getElementById('novidades')?.scrollIntoView(), 50); }}>Ver todas</button>
+          <button className="link" onClick={dismissNews}>Ok, entendi</button>
+        </section>
       )}
-      {app.error && <p className="error banner no-print" onClick={() => app.setError(null)}>{app.error} <small>(tocar para fechar)</small></p>}
+      {app.error && <div className="banner no-print" role="alert"><span>{app.error}</span><button className="link" aria-label="Fechar aviso" onClick={() => app.setError(null)}>✕</button></div>}
       <main>
-        {!app.data ? <p className="muted">Carregando dados…</p> : (
+        {!app.data ? <p className="muted" role="status">Carregando dados…</p> : (
           <>
             {tab === 'hoje' && <Today app={app} />}
             {tab === 'historico' && <History app={app} />}
@@ -57,9 +57,9 @@ function MainApp() {
           </>
         )}
       </main>
-      <nav className="tabs no-print">
+      <nav className="tabs no-print" aria-label="Seções">
         {TABS.map(([id, label, icon]) => (
-          <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}><span>{icon}</span>{label}</button>
+          <button key={id} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); window.scrollTo(0, 0); }}><span aria-hidden="true">{icon}</span>{label}</button>
         ))}
       </nav>
     </div>

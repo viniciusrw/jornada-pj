@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { AppApi } from '../state/useApp';
 import { useNow } from '../state/useApp';
 import { buildReport, fmtDate, hhmm, reportToCsv } from '../domain/report';
 import { applyBank, deductAvailable, lotsBefore, monthShortfall, sumLots, validateChoice } from '../domain/bank';
-import { classifyAll } from '../domain/calc';
+import { classifyAll, isIncomplete, ongoingSession } from '../domain/calc';
 import { fmtDecimalHours, fmtDuration, fmtMoney } from '../domain/format';
 import { closedBankMonths } from '../state/bank';
 import { localDate, monthOf } from '../domain/time';
@@ -14,6 +14,7 @@ import type { ApprovalRequest, MonthSnapshot, Profile } from '../data/repo';
 import { ApprovalPage } from './ApprovalPage';
 import { currentMonth, download, parseDuration, shiftMonth } from './util';
 import { ReportView } from './ReportView';
+import { Dialog } from './Dialog';
 import { DEFAULT_BODY, DEFAULT_SUBJECT, fillTemplate, mailtoUrl } from './email';
 
 export const APPROVAL_LABEL: Record<ApprovalRequest['status'], string> = {
@@ -49,7 +50,8 @@ export function Report({ app }: { app: AppApi }) {
   const redeemSeconds = parseDuration(redeemText);
   const lots = useMemo(() => lotsBefore(closedBankMonths(app.data, month), app.data?.bankAdjustments ?? [], app.versions, month), [app.data, app.versions, month]);
   const available = sumLots(lots);
-  const base = useMemo(() => buildReport(month, app.sessions, app.versions, profile), [month, app.sessions, app.versions, profile]);
+  const ongoingId = ongoingSession(app.sessions, now)?.id;
+  const base = useMemo(() => buildReport(month, app.sessions, app.versions, profile, undefined, ongoingId), [month, app.sessions, app.versions, profile, ongoingId]);
   const shortfall = useMemo(() => monthShortfall(base.summary, app.versions), [base, app.versions]);
   // horas que irão ao banco neste mês (mesma conta de applyBank), para saber quanto dá para abater
   const creditPreview = base.summary.additionalSeconds - Number((2n * BigInt(base.summary.additionalSeconds) * BigInt(Math.round((Number.isFinite(paidPercent) ? paidPercent : 100) * 1000)) + 100_000n) / 200_000n);
@@ -79,8 +81,10 @@ export function Report({ app }: { app: AppApi }) {
     if (monthNotOver) { alert(`O mês só pode ser fechado a partir do último dia (${fmtDate(lastDay)}).`); return; }
     if (choiceError || !report.bank) { alert(choiceError ?? 'Verifique os dados do fechamento.'); return; }
     if (!checked) { alert('Confirme que conferiu o total de horas adicionais.'); return; }
-    if (report.pending.length && !confirm(`Há ${report.pending.length} registro(s) pendente(s). Fechar mesmo assim?`)) return;
     const sessions = app.sessions.filter((s) => monthOf(localDate(s.start, tz)) === month || monthOf(localDate(s.end ?? s.start, tz)) === month);
+    // inclui a sessão em andamento: fechar com ela aberta a deixaria fora dos totais
+    const incomplete = sessions.filter((s) => isIncomplete(s) && monthOf(localDate(s.start, tz)) === month).length;
+    if (incomplete && !confirm(`Há ${incomplete} registro(s) sem encerramento. Fechar mesmo assim?`)) return;
     const snapshot: MonthSnapshot = {
       month, sessions, settings: app.versions, profile: { professionalName: profile.professionalName, clientName: profile.clientName },
       totals: { regularSeconds: report.summary.regularSeconds, additionalSeconds: report.summary.additionalSeconds, additionalCents: report.summary.additionalCents, fixedCents: report.summary.fixedCents, totalCents: report.summary.totalCents },
@@ -126,15 +130,17 @@ export function Report({ app }: { app: AppApi }) {
   return (
     <div className="report">
       <div className="month-nav no-print">
-        <button onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
-        <h2>{report.monthLabel}</h2>
-        <button onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
+        <button aria-label="Mês anterior" onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
+        <h2 aria-live="polite">{report.monthLabel}</h2>
+        <button aria-label="Próximo mês" onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
       </div>
       <p className="muted small no-print">Período: 01/{month.slice(5, 7)} a {new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate()}/{month.slice(5, 7)}/{month.slice(0, 4)}</p>
       <div className="actions no-print">
-        <button onClick={exportPdf}>Exportar PDF</button>
-        <button onClick={() => download(`jornada-${month}.csv`, reportToCsv(report), 'text/csv;charset=utf-8')}>Exportar CSV</button>
-        <button onClick={() => window.print()}>Imprimir</button>
+        <ExportMenu items={[
+          ['Exportar PDF', exportPdf],
+          ['Exportar CSV', () => download(`jornada-${month}.csv`, reportToCsv(report), 'text/csv;charset=utf-8')],
+          ['Imprimir', () => window.print()],
+        ]} />
         <button onClick={() => setSimulate(true)}>Simular aprovação</button>
         {closure?.status === 'fechado' && <button className="danger" onClick={reopen}>Desfazer fechamento (reabrir mês)</button>}
       </div>
@@ -157,7 +163,7 @@ export function Report({ app }: { app: AppApi }) {
               {deductMax === 0 && <p className="muted small">Sem saldo no banco de horas: nada é abatido.</p>}
             </div>
           )}
-          {choiceError ? <p className="error">{choiceError}</p> : report.bank && (
+          {choiceError ? <p className="error" role="alert">{choiceError}</p> : report.bank && (
             <p className="small">
               Pagas no mês: <strong>{fmtDuration(report.bank.paidSeconds)}</strong> ({fmtMoney(report.bank.paidCents)})
               {report.bank.redeemSeconds > 0 && <> + resgatadas <strong>{fmtDuration(report.bank.redeemSeconds)}</strong> ({fmtMoney(report.bank.redeemCents)}, valor de origem)</>}
@@ -205,6 +211,19 @@ export function Report({ app }: { app: AppApi }) {
   );
 }
 
+/** Agrupa as ações de exportação num menu, para não competir com o fechamento do mês. */
+function ExportMenu({ items }: { items: Array<[string, () => void]> }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  return (
+    <details ref={ref} className="export-menu" onKeyDown={(e) => { if (e.key === 'Escape' && ref.current) { ref.current.open = false; ref.current.querySelector('summary')?.focus(); } }}>
+      <summary>Exportar ▾</summary>
+      <div className="menu">
+        {items.map(([label, fn]) => <button key={label} onClick={() => { if (ref.current) ref.current.open = false; fn(); }}>{label}</button>)}
+      </div>
+    </details>
+  );
+}
+
 function downloadBlob(name: string, blob: Blob) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name;
@@ -217,9 +236,7 @@ function SendDialog({ sent, to, cc, month, onClose }: { sent: Sent; to: string; 
   const files = [new File([sent.pdf], `jornada-${month}.pdf`, { type: 'application/pdf' }), new File([sent.csv], `jornada-${month}.csv`, { type: 'text/csv' })];
   const canShareFiles = typeof navigator.canShare === 'function' && navigator.canShare({ files });
   return (
-    <div className="modal" role="dialog" aria-modal="true">
-      <div className="modal-body card">
-        <h3>Pedido de aprovação criado</h3>
+    <Dialog title="Pedido de aprovação criado" onClose={onClose}>
         <p className="small">O link abaixo vale para este envio. O aprovador não precisa de conta. Agora envie pelo seu e-mail:</p>
         <ol className="small">
           <li><strong>Abra o e-mail</strong> já preenchido para <em>{to}</em>{cc ? <> (cópia: {cc})</> : null}.</li>
@@ -234,8 +251,7 @@ function SendDialog({ sent, to, cc, month, onClose }: { sent: Sent; to: string; 
         <label>Link de aprovação<input readOnly value={sent.link} onFocus={(e) => e.target.select()} /></label>
         <details><summary className="small">Ver texto do e-mail</summary><pre className="email-preview">{sent.subject}{'\n\n'}{sent.body}</pre></details>
         <button onClick={onClose}>Concluir</button>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -249,8 +265,7 @@ function SimulateDialog({ report, profile, month, onClose }: { report: ReturnTyp
     downloadBlob(`jornada-${month}-aprovacao-simulacao.pdf`, reportToPdf(report, { hoursOnly: true }));
   }
   return (
-    <div className="modal simulate" role="dialog" aria-modal="true">
-      <div className="modal-body wide">
+    <Dialog title="Simulação do envio para aprovação" onClose={onClose} className="simulate" bodyClassName="modal-body wide" titleHidden>
         <div className="card">
           <h3>Simulação do envio para aprovação</h3>
           <p className="small">Nada foi enviado e o mês não foi fechado. Abaixo está exatamente o que o aprovador recebe: só horas, sem valores.</p>
@@ -262,7 +277,6 @@ function SimulateDialog({ report, profile, month, onClose }: { report: ReturnTyp
           <details><summary className="small">Texto do e-mail</summary><pre className="email-preview">{subject}{'\n\n'}{body}</pre></details>
         </div>
         <ApprovalPage token="" preview={report} />
-      </div>
-    </div>
+    </Dialog>
   );
 }

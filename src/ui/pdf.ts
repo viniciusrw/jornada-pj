@@ -40,7 +40,7 @@ export function reportToPdf(r: MonthReport, extra?: { approvalLine?: string; hou
         i === 0 ? `${fmtDate(d.date).slice(0, 5)} ${d.weekdayLabel.slice(0, 3)}${d.holiday ? ' (feriado)' : ''}` : '',
         ss ? (ss.kind === 'adicional' ? 'Adicional' : 'Jornada') : '(cont.)',
         ss ? hhmmRef(ss.start, d.date, tz) : '',
-        ss ? (ss.end ? hhmmRef(ss.end, d.date, tz) : 'PENDENTE') : '',
+        ss ? (ss.end ? hhmmRef(ss.end, d.date, tz) : ss.id === r.ongoingId ? 'em andamento' : 'PENDENTE') : '',
         lunch.map((b) => hhmm(b.start, tz)).join(', '),
         lunch.map((b) => (b.end ? hhmm(b.end, tz) : '?')).join(', '),
         others.map((b) => `${hhmm(b.start, tz)}–${b.end ? hhmm(b.end, tz) : '?'}`).join(', '),

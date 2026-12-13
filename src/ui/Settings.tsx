@@ -110,7 +110,7 @@ export function Settings({ app }: { app: AppApi }) {
       <section className="card manual-card">
         <h3>Manual do aplicativo</h3>
         <p className="muted small">Como lançar horas, usar o histórico, fechar o mês, enviar para aprovação e configurar o app.</p>
-        <button className="primary" onClick={() => setShowManual(true)}>📖 Abrir manual</button>
+        <button className="primary" onClick={() => setShowManual(true)}><span aria-hidden="true">📖</span> Abrir manual</button>
       </section>
       {showManual && <Manual onClose={() => setShowManual(false)} />}
       <section className="card">
@@ -129,16 +129,16 @@ export function Settings({ app }: { app: AppApi }) {
         {hcfg.custom.length === 0 && <p className="muted small">Nenhum cadastrado.</p>}
         <ul className="small">{hcfg.custom.map((h, i) => (
           <li key={i}>{h.recurring ? `${h.date.slice(8, 10)}/${h.date.slice(5, 7)} (todo ano)` : fmtDate(h.date)} · {h.name}
-            <button className="link" onClick={() => confirm(`Remover o feriado “${h.name}”?`) && saveHolidays({ ...hcfg, custom: hcfg.custom.filter((_, j) => j !== i) })}>remover</button></li>
+            <button className="link" onClick={() => confirm(`Remover o feriado “${h.name}”?`) && saveHolidays({ ...hcfg, custom: hcfg.custom.filter((_, j) => j !== i) })} aria-label={`Remover feriado ${h.name}`}>Remover</button></li>
         ))}</ul>
         <div className="row">
           <label>Data<input type="date" value={newHol.date} onChange={(e) => setNewHol({ ...newHol, date: e.target.value })} /></label>
-          <label>Nome<input placeholder="Ex.: Aniversário da cidade" value={newHol.name} onChange={(e) => setNewHol({ ...newHol, name: e.target.value })} /></label>
+          <label>Nome<input placeholder="Ex.: Aniversário da cidade…" autoComplete="off" value={newHol.name} onChange={(e) => setNewHol({ ...newHol, name: e.target.value })} /></label>
         </div>
         <label className="check"><input type="checkbox" checked={newHol.recurring} onChange={(e) => setNewHol({ ...newHol, recurring: e.target.checked })} /> Repete todo ano na mesma data</label>
         <button onClick={() => { if (!newHol.name.trim() || !newHol.date) { setMsg('Informe data e nome do feriado.'); return; } saveHolidays({ ...hcfg, custom: [...hcfg.custom, { ...newHol, name: newHol.name.trim() }] }); setNewHol({ ...newHol, name: '' }); }}>Adicionar feriado</button>
         <details><summary className="small">Ver feriados de
-          <select value={holYear} onChange={(e) => setHolYear(Number(e.target.value))} onClick={(e) => e.stopPropagation()}>{[holYear - 1, holYear, holYear + 1].map((y) => <option key={y}>{y}</option>)}</select></summary>
+          <select aria-label="Ano" value={holYear} onChange={(e) => setHolYear(Number(e.target.value))} onClick={(e) => e.stopPropagation()}>{[holYear - 1, holYear, holYear + 1].map((y) => <option key={y}>{y}</option>)}</select></summary>
           <ul className="small">{[...holidaysOfYear(holYear, hcfg)].sort(([a], [b]) => a.localeCompare(b)).map(([d, n]) => <li key={d}>{fmtDate(d)} · {n}</li>)}</ul>
         </details>
       </section>
@@ -155,9 +155,9 @@ export function Settings({ app }: { app: AppApi }) {
         <div className="row">
           <label>Data<input type="date" value={adjDate} onChange={(e) => setAdjDate(e.target.value)} /></label>
           <label>Tipo<select value={adjSign} onChange={(e) => setAdjSign(Number(e.target.value) as 1 | -1)}><option value={1}>Crédito (+)</option><option value={-1}>Débito (−)</option></select></label>
-          <label>Horas (h:mm)<input placeholder="2:30" value={adjHours} onChange={(e) => setAdjHours(e.target.value)} /></label>
+          <label>Horas (h:mm)<input placeholder="2:30" autoComplete="off" value={adjHours} onChange={(e) => setAdjHours(e.target.value)} /></label>
         </div>
-        <label className="highlight">Motivo (obrigatório)<input value={adjReason} onChange={(e) => setAdjReason(e.target.value)} /></label>
+        <label className="highlight">Motivo (obrigatório)<input autoComplete="off" value={adjReason} onChange={(e) => setAdjReason(e.target.value)} /></label>
         <button onClick={addAdjustment}>Registrar ajuste</button>
         <p className="muted small">Ajustes não podem ser editados: para corrigir, registre outro de sinal contrário. Créditos manuais usam o valor da hora vigente na data.</p>
       </section>
@@ -167,9 +167,9 @@ export function Settings({ app }: { app: AppApi }) {
         <p className="muted small">Usado no botão “Enviar para aprovação” do Relatório. O aprovador recebe um link e aprova sem precisar de conta.</p>
         <div className="row">
           <label>Nome do aprovador<input value={profile.approverName ?? ''} onChange={(e) => setProfile({ ...profile, approverName: e.target.value })} /></label>
-          <label>E-mail do aprovador<input type="email" value={profile.approverEmail ?? ''} onChange={(e) => setProfile({ ...profile, approverEmail: e.target.value })} /></label>
+          <label>E-mail do aprovador<input type="email" autoComplete="off" spellCheck={false} value={profile.approverEmail ?? ''} onChange={(e) => setProfile({ ...profile, approverEmail: e.target.value })} /></label>
         </div>
-        <label>Cópia (CC), separados por vírgula<input value={profile.ccEmails ?? ''} onChange={(e) => setProfile({ ...profile, ccEmails: e.target.value })} /></label>
+        <label>Cópia (CC), separados por vírgula<input type="text" inputMode="email" autoComplete="off" spellCheck={false} value={profile.ccEmails ?? ''} onChange={(e) => setProfile({ ...profile, ccEmails: e.target.value })} /></label>
         <label>Assunto do e-mail<input value={profile.emailSubject || DEFAULT_SUBJECT} onChange={(e) => setProfile({ ...profile, emailSubject: e.target.value })} /></label>
         <label>Texto do e-mail<textarea rows={10} value={profile.emailBody || DEFAULT_BODY} onChange={(e) => setProfile({ ...profile, emailBody: e.target.value })} /></label>
         <p className="muted small">Campos disponíveis: {'{mes} {profissional} {cliente} {aprovador} {horas_regulares} {horas_adicionais} {horas_decimais} {horas_pagas} {percentual} {horas_banco} {saldo_banco} {link}'}. O envio para aprovação não mostra valores em R$: linhas com {'{valor_adicionais} {valor_fixo} {total}'} são retiradas automaticamente.</p>
@@ -188,8 +188,8 @@ export function Settings({ app }: { app: AppApi }) {
                 <strong>{v.effectiveFrom <= '2000-01-01' ? 'Desde o início' : `A partir de ${fmtDate(v.effectiveFrom)}`}</strong>{until ? ` até ${fmtDate(until)}` : ''}
                 {redundant && <span className="muted small"> · igual à anterior</span>}</div>
               <div>
-                <button className="link" disabled={!!editBlock || !v.id} title={editBlock ?? ''} onClick={() => startEdit(v)}>editar</button>
-                <button className="link danger-link" disabled={!!deleteBlock || !v.id} title={deleteBlock ?? ''} onClick={() => removeVersion(v)}>excluir</button>
+                <button className="link" disabled={!!editBlock || !v.id} title={editBlock ?? ''} onClick={() => startEdit(v)}>Editar</button>
+                <button className="link danger-link" disabled={!!deleteBlock || !v.id} title={deleteBlock ?? ''} onClick={() => removeVersion(v)}>Excluir</button>
               </div>
             </div>
             <div className="small">{fmtMoney(v.monthlyFeeCents)} · divisor {v.divisorHours}h · {(v.rule ?? 'faixas') === 'diaria' ? 'carga diária' : 'pelas faixas'} · {v.schedule.map((d, i) => d.length ? `${WD[i].slice(0, 3)} ${d.map((r) => `${r.start}–${r.end}`).join(' e ')}` : null).filter(Boolean).join('; ')}</div>
@@ -225,12 +225,12 @@ export function Settings({ app }: { app: AppApi }) {
             {day.length === 0 && <span className="muted">sem faixa regular</span>}
             {day.map((r, i) => (
               <span key={i} className="sched-range">
-                <input type="time" value={r.start} onChange={(e) => setRange(d, i, { start: e.target.value })} />–
-                <input type="time" value={r.end} onChange={(e) => setRange(d, i, { end: e.target.value })} />
-                <button className="link" onClick={() => setDraft((x) => ({ ...x, schedule: x.schedule.map((dd, di) => (di === d ? dd.filter((_, ri) => ri !== i) : dd)) }))}>×</button>
+                <input type="time" aria-label={`${WD[d]}, início da faixa ${i + 1}`} value={r.start} onChange={(e) => setRange(d, i, { start: e.target.value })} /><span aria-hidden="true">–</span>
+                <input type="time" aria-label={`${WD[d]}, fim da faixa ${i + 1}`} value={r.end} onChange={(e) => setRange(d, i, { end: e.target.value })} />
+                <button className="link" aria-label={`Remover faixa ${i + 1} de ${WD[d]}`} onClick={() => setDraft((x) => ({ ...x, schedule: x.schedule.map((dd, di) => (di === d ? dd.filter((_, ri) => ri !== i) : dd)) }))}>×</button>
               </span>
             ))}
-            <button className="link" onClick={() => setDraft((x) => ({ ...x, schedule: x.schedule.map((dd, di) => (di === d ? [...dd, { start: '08:30', end: '12:00' }] : dd)) }))}>+ faixa</button>
+            <button className="link" onClick={() => setDraft((x) => ({ ...x, schedule: x.schedule.map((dd, di) => (di === d ? [...dd, { start: '08:30', end: '12:00' }] : dd)) }))} aria-label={`Adicionar faixa em ${WD[d]}`}>+ Faixa</button>
           </div>
         ))}
         <p className="muted small">Feriados são configurados na seção Feriados acima.</p>
@@ -238,7 +238,7 @@ export function Settings({ app }: { app: AppApi }) {
           <button className="primary" onClick={saveVersion}>{editingId ? 'Salvar alterações' : 'Salvar nova vigência'}</button>
           {editingId && <button onClick={cancelEdit}>Cancelar edição</button>}
         </div>
-        {msg && <p className="info">{msg}</p>}
+        {msg && <p className="info" role="status">{msg}</p>}
       </section>
 
       <section className="card">

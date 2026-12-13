@@ -1,6 +1,7 @@
 import { Fragment, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import manual from '../../docs/MANUAL.md?raw';
+import { Dialog } from './Dialog';
 
 type Block =
   | { t: 'h'; level: 1 | 2 | 3; text: string; id: string }
@@ -40,13 +41,13 @@ function inline(text: string): ReactNode {
   return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) => (part.startsWith('**') && part.endsWith('**') ? <strong key={i}>{part.slice(2, -2)}</strong> : <Fragment key={i}>{part}</Fragment>));
 }
 
+
 export function Manual({ onClose }: { onClose: () => void }) {
   const blocks = useMemo(() => parseManual(manual), []);
   const toc = blocks.filter((b): b is Extract<Block, { t: 'h' }> => b.t === 'h' && b.level === 2);
-  const go = (id: string) => document.getElementById(`manual-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const go = (id: string) => document.getElementById(`manual-${id}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   return (
-    <div className="modal manual-modal" role="dialog" aria-modal="true" aria-label="Manual do aplicativo">
-      <div className="modal-body wide">
+    <Dialog title="Manual do aplicativo" onClose={onClose} className="manual-modal" bodyClassName="modal-body wide" titleHidden>
         <article className="card manual">
           <div className="row-between manual-top">
             <strong>Manual</strong>
@@ -72,7 +73,6 @@ export function Manual({ onClose }: { onClose: () => void }) {
           })}
           <div className="actions"><button className="primary" onClick={onClose}>Fechar manual</button></div>
         </article>
-      </div>
-    </div>
+    </Dialog>
   );
 }
