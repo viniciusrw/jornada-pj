@@ -5,6 +5,7 @@ import { newId, RepoError } from '../data/repo';
 import type { Break, BreakKind, SessionKind, WorkSession } from '../domain/types';
 import { validateNoOverlap, validateSession } from '../domain/calc';
 import { fromInput, toInput } from './util';
+import { Dialog } from './Dialog';
 
 interface DraftBreak { id: string; isNew: boolean; kind: BreakKind; start: string; end: string; note: string; deleted: boolean; orig?: Break }
 
@@ -23,6 +24,11 @@ export function SessionEditor({ app, session, defaultDate, defaultKind = 'jornad
       : extra ? [] : [{ id: newId(), isNew: true, kind: 'almoco', start: `${defaultDate}T12:00:00`, end: `${defaultDate}T13:30:00`, note: '', deleted: false }]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // alterações não salvas: pede confirmação antes de descartar (Esc ou Cancelar)
+  const [initial] = useState(() => JSON.stringify({ kind, start, end, note, breaks }));
+  const dirty = reason.trim() !== '' || JSON.stringify({ kind, start, end, note, breaks }) !== initial;
+  const requestClose = () => { if (!dirty || confirm('Descartar as alterações não salvas?')) onClose(); };
 
   const upd = (id: string, p: Partial<DraftBreak>) => setBreaks((bs) => bs.map((b) => (b.id === id ? { ...b, ...p } : b)));
 
@@ -56,9 +62,7 @@ export function SessionEditor({ app, session, defaultDate, defaultKind = 'jornad
   }
 
   return (
-    <div className="modal" role="dialog" aria-modal="true">
-      <div className="modal-body card">
-        <h3>{isNew ? (extra ? 'Incluir atividade adicional' : 'Incluir jornada esquecida') : 'Corrigir registro'}</h3>
+    <Dialog title={isNew ? (extra ? 'Incluir atividade adicional' : 'Incluir jornada esquecida') : 'Corrigir registro'} onClose={requestClose}>
         {!isNew && <p className="muted small">Isto altera este registro. Para acrescentar outro período no mesmo dia (ex.: atividade adicional), feche e use “+ Atividade adicional”.</p>}
         <label>Tipo
           <select value={kind} onChange={(e) => setKind(e.target.value as SessionKind)}>
@@ -69,31 +73,30 @@ export function SessionEditor({ app, session, defaultDate, defaultKind = 'jornad
           <label>Entrada<input type="datetime-local" step="1" value={start} onChange={(e) => setStart(e.target.value)} /></label>
           <label>Saída<input type="datetime-local" step="1" value={end} onChange={(e) => setEnd(e.target.value)} /></label>
         </div>
-        {!end && <p className="warn">Sem saída: o registro fica pendente e não entra nos totais.</p>}
-        <label className={kind === 'adicional' ? 'highlight' : ''}>{kind === 'adicional' ? 'Motivo da atividade adicional / observações' : 'Observações'}
+        {!end && <p className="warn" role="status">Sem saída: o registro fica pendente e não entra nos totais.</p>}
+        <label className={kind === 'adicional' ? 'highlight extra' : ''}>{kind === 'adicional' ? 'Motivo da atividade adicional / observações' : 'Observações'}
           <input value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
         <h4>Pausas</h4>
-        {breaks.filter((b) => !b.deleted).map((b) => (
-          <div key={b.id} className="break-row">
-            <select value={b.kind} onChange={(e) => upd(b.id, { kind: e.target.value as BreakKind })}><option value="almoco">Almoço</option><option value="outra">Outra</option></select>
-            <input type="datetime-local" step="1" value={b.start} onChange={(e) => upd(b.id, { start: e.target.value })} />
-            <input type="datetime-local" step="1" value={b.end} onChange={(e) => upd(b.id, { end: e.target.value })} />
-            <input placeholder="Obs." value={b.note} onChange={(e) => upd(b.id, { note: e.target.value })} />
-            <button className="link" onClick={() => (b.isNew ? setBreaks((bs) => bs.filter((x) => x.id !== b.id)) : upd(b.id, { deleted: true }))}>remover</button>
+        {breaks.filter((b) => !b.deleted).map((b, n) => (
+          <div key={b.id} className="break-row" role="group" aria-label={`Pausa ${n + 1}`}>
+            <select aria-label={`Tipo da pausa ${n + 1}`} value={b.kind} onChange={(e) => upd(b.id, { kind: e.target.value as BreakKind })}><option value="almoco">Almoço</option><option value="outra">Outra</option></select>
+            <input aria-label={`Início da pausa ${n + 1}`} type="datetime-local" step="1" value={b.start} onChange={(e) => upd(b.id, { start: e.target.value })} />
+            <input aria-label={`Retorno da pausa ${n + 1}`} type="datetime-local" step="1" value={b.end} onChange={(e) => upd(b.id, { end: e.target.value })} />
+            <input aria-label={`Observação da pausa ${n + 1}`} placeholder="Obs.…" autoComplete="off" value={b.note} onChange={(e) => upd(b.id, { note: e.target.value })} />
+            <button className="link danger-link" aria-label={`Remover pausa ${n + 1}`} onClick={() => (b.isNew ? setBreaks((bs) => bs.filter((x) => x.id !== b.id)) : upd(b.id, { deleted: true }))}>Remover</button>
           </div>
         ))}
-        <button className="link" onClick={() => setBreaks((bs) => [...bs, { id: newId(), isNew: true, kind: 'outra', start: start.slice(0, 11) + '15:00:00', end: start.slice(0, 11) + '15:15:00', note: '', deleted: false }])}>+ adicionar pausa</button>
+        <button className="link" onClick={() => setBreaks((bs) => [...bs, { id: newId(), isNew: true, kind: 'outra', start: start.slice(0, 11) + '15:00:00', end: start.slice(0, 11) + '15:15:00', note: '', deleted: false }])}>+ Adicionar pausa</button>
         <label className="highlight">Motivo da {isNew ? 'inclusão' : 'alteração'} (obrigatório)
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ex.: esqueci de registrar a saída" />
+          <input value={reason} onChange={(e) => setReason(e.target.value)} autoComplete="off" placeholder="Ex.: esqueci de registrar a saída…" />
         </label>
-        {err && <p className="error">{err}</p>}
+        {err && <p className="error" role="alert">{err}</p>}
         <div className="actions">
-          <button className="primary" disabled={busy} onClick={save}>Salvar</button>
-          <button disabled={busy} onClick={onClose}>Cancelar</button>
+          <button className="primary" disabled={busy} aria-busy={busy} onClick={save}>{busy ? 'Salvando…' : 'Salvar'}</button>
+          <button disabled={busy} onClick={requestClose}>Cancelar</button>
           {!isNew && <button className="danger" disabled={busy} onClick={remove}>Excluir</button>}
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

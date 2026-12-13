@@ -2,6 +2,13 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const CHANGELOG: Release[] = [
+  { version: '1.9.0', date: '2026-12-13', items: [
+    'Jornada em andamento não aparece mais como pendente no Histórico, no Relatório, no PDF e no CSV: aparece como "em andamento".',
+    'Novas cores com contraste adequado no tema escuro. Roxo indica hora adicional; laranja fica só para avisos e pendências.',
+    'Tela Hoje organizada em "Hoje" e "No mês"; os valores em R$ só aparecem ao tocar em "Mostrar valores". "Encerrar jornada" deixou de ser vermelho.',
+    'Relatório: Exportar PDF, CSV e Imprimir agora ficam no menu "Exportar".',
+    'Acessibilidade: janelas fecham com Esc e mantêm o foco do teclado, botões e campos com nomes para leitor de tela, áreas de toque maiores.',
+  ] },
   { version: '1.8.0', date: '2026-12-11', items: [
     'Manual do aplicativo em Ajustes → Abrir manual: abas, lançamento de horas, histórico, relatório, fechamento, aprovação, banco de horas e vigências.',
   ] },

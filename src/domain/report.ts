@@ -30,6 +30,8 @@ export interface MonthReport {
   days: ReportDayRow[];
   additionalPeriods: AdditionalPeriod[];
   pending: WorkSession[];
+  /** sessão em andamento (exibida como "em andamento", não como pendente) */
+  ongoingId?: string;
   tz: string;
   /** Divisão pagamento × banco de horas (definida no fechamento). */
   bank?: BankResult;
@@ -55,8 +57,8 @@ export function hhmmRef(ms: number, refDate: string, tz: string): string {
   return d === refDate ? hhmm(ms, tz) : `${hhmm(ms, tz)} (${d.slice(8, 10)}/${d.slice(5, 7)})`;
 }
 
-export function buildReport(month: string, sessions: WorkSession[], versions: SettingsVersion[], profile: ReportProfile, bank?: BankResult): MonthReport {
-  const summary = summarizeMonth(month, sessions, versions);
+export function buildReport(month: string, sessions: WorkSession[], versions: SettingsVersion[], profile: ReportProfile, bank?: BankResult, ongoingId?: string): MonthReport {
+  const summary = summarizeMonth(month, sessions, versions, undefined, ongoingId);
   const tz = versions[0].timezone;
   const byDay = new Map<string, ReportDayRow>();
   const ensure = (date: string) => {
@@ -75,7 +77,7 @@ export function buildReport(month: string, sessions: WorkSession[], versions: Se
     const segs: Segment[] = isIncomplete(s) ? [] : allSegs.filter((g) => g.sessionId === s.id);
     const touchesMonth = monthOf(startDate) === month || segs.some((g) => monthOf(g.date) === month);
     if (!touchesMonth) continue;
-    if (monthOf(startDate) === month) ensure(startDate).sessions.push({ session: s, pending: isIncomplete(s) });
+    if (monthOf(startDate) === month) ensure(startDate).sessions.push({ session: s, pending: isIncomplete(s) && s.id !== ongoingId });
     for (const g of segs) {
       if (monthOf(g.date) !== month) continue;
       ensure(g.date);
@@ -92,6 +94,7 @@ export function buildReport(month: string, sessions: WorkSession[], versions: Se
     pending: summary.pendingSessions,
     tz,
     bank,
+    ongoingId,
   };
 }
 
@@ -127,7 +130,7 @@ export function reportToCsv(r: MonthReport, opts: { hoursOnly?: boolean } = {}):
       const others = s.breaks.filter((b) => b.kind !== 'almoco');
       L.push([
         fmtDate(d.date), d.weekdayLabel + (d.holiday ? ` (feriado: ${d.holiday})` : ''), s.kind === 'adicional' ? 'Atividade adicional' : 'Jornada',
-        hhmmRef(s.start, d.date, tz), s.end ? hhmmRef(s.end, d.date, tz) : 'SEM ENCERRAMENTO',
+        hhmmRef(s.start, d.date, tz), s.end ? hhmmRef(s.end, d.date, tz) : s.id === r.ongoingId ? 'EM ANDAMENTO' : 'SEM ENCERRAMENTO',
         lunch.map((b) => hhmmRef(b.start, d.date, tz)).join(' / '),
         lunch.map((b) => (b.end ? hhmmRef(b.end, d.date, tz) : 'sem retorno')).join(' / '),
         others.map((b) => `${hhmmRef(b.start, d.date, tz)}–${b.end ? hhmmRef(b.end, d.date, tz) : '?'}${b.note ? ' (' + b.note + ')' : ''}`).join(' / '),

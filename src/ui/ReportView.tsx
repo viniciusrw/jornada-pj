@@ -37,7 +37,7 @@ export function ReportView({ report, hoursOnly }: { report: MonthReport; hoursOn
                   <td>{i === 0 ? <>{fmtDate(d.date).slice(0, 5)} {d.weekdayLabel.slice(0, 3)}{d.holiday && <span className="hol" title={d.holiday}> · feriado</span>}</> : ''}</td>
                   <td>{ss ? (ss.kind === 'adicional' ? 'Adicional' : 'Jornada') : '(cont.)'}</td>
                   <td>{ss ? hhmmRef(ss.start, d.date, tz) : ''}</td>
-                  <td>{ss ? (ss.end ? hhmmRef(ss.end, d.date, tz) : 'PENDENTE') : ''}</td>
+                  <td>{ss ? (ss.end ? hhmmRef(ss.end, d.date, tz) : ss.id === report.ongoingId ? 'em andamento' : 'PENDENTE') : ''}</td>
                   <td>{lunch.map((b) => hhmm(b.start, tz)).join(', ')}</td>
                   <td>{lunch.map((b) => (b.end ? hhmm(b.end, tz) : '?')).join(', ')}</td>
                   <td>{others.map((b) => `${hhmm(b.start, tz)}–${b.end ? hhmm(b.end, tz) : '?'}`).join(', ')}</td>

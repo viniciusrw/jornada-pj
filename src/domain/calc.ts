@@ -145,6 +145,12 @@ export function isIncomplete(s: WorkSession): boolean {
   return s.end == null || s.breaks.some((b) => b.end == null);
 }
 
+/** Sessão aberta agora (iniciada há menos de 24h): está em andamento, não é pendência. */
+export function ongoingSession(sessions: WorkSession[], now: number): WorkSession | undefined {
+  const s = sessions.find((x) => x.end == null);
+  return s && s.start <= now && now - s.start < 24 * 3600_000 ? s : undefined;
+}
+
 export interface DaySummary {
   date: string;
   regularSeconds: number;
@@ -213,8 +219,9 @@ function breakSecondsByDate(s: WorkSession, versions: SettingsVersion[], now?: n
 /**
  * Resumo mensal. Sessões incompletas não entram nos totais (só são sinalizadas),
  * a menos que `now` seja passado (painel ao vivo da sessão em curso).
+ * `ongoingId`: sessão em andamento, que não é sinalizada como pendente.
  */
-export function summarizeMonth(month: string, sessions: WorkSession[], versions: SettingsVersion[], now?: number): MonthSummary {
+export function summarizeMonth(month: string, sessions: WorkSession[], versions: SettingsVersion[], now?: number, ongoingId?: string): MonthSummary {
   const days = new Map<string, DaySummary>();
   const all: Segment[] = [];
   const pendingSessions: WorkSession[] = [];
@@ -230,7 +237,7 @@ export function summarizeMonth(month: string, sessions: WorkSession[], versions:
     const live = incomplete && now != null && isLiveCandidate(s);
     if (incomplete) {
       const d = localDate(s.start, tz);
-      if (monthOf(d) === month) { pendingSessions.push(s); getDay(d).pending = true; }
+      if (monthOf(d) === month && s.id !== ongoingId) { pendingSessions.push(s); getDay(d).pending = true; }
       if (!live) continue;
     }
     counted.push(s);

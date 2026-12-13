@@ -10,7 +10,6 @@ import { lotsBefore, sumLots } from '../domain/bank';
 import { closedBankMonths } from '../state/bank';
 
 const SHOW_KEY = 'jornada-pj-mostrar-valores';
-const MASK = 'R$ •••••';
 const STATE_LABEL = { sem_registro: 'Sem registro hoje', trabalhando: 'Trabalhando', em_pausa: 'Em pausa', encerrada: 'Jornada encerrada' } as const;
 
 export function Today({ app }: { app: AppApi }) {
@@ -23,7 +22,6 @@ export function Today({ app }: { app: AppApi }) {
   const [otherBreak, setOtherBreak] = useState(false);
   const [showMoney, setShowMoney] = useState(() => localStorage.getItem(SHOW_KEY) === '1');
   const toggleMoney = () => setShowMoney((v) => { localStorage.setItem(SHOW_KEY, v ? '0' : '1'); return !v; });
-  const money = (cents: number) => (showMoney ? fmtMoney(cents) : MASK);
 
   const st = currentState(sessions);
   const todays = useMemo(() => {
@@ -53,9 +51,9 @@ export function Today({ app }: { app: AppApi }) {
           {st.openBreak && ` · ${st.openBreak.kind === 'almoco' ? 'almoço' : 'pausa'} desde ${hhmm(st.openBreak.start, tz)}`}
         </p>}
 
-        <label className={nextIsAdditional ? 'highlight' : ''}>
+        <label className={nextIsAdditional ? 'highlight extra' : ''}>
           {nextIsAdditional ? 'Motivo da atividade adicional' : 'Observação (tarefa, projeto, cliente, chamado…)'}
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={nextIsAdditional ? 'Ex.: incidente em produção, chamado #123' : 'Opcional'} />
+          <input value={note} onChange={(e) => setNote(e.target.value)} autoComplete="off" placeholder={nextIsAdditional ? 'Ex.: incidente em produção, chamado #123…' : 'Opcional…'} />
         </label>
 
         <div className="actions">
@@ -65,26 +63,32 @@ export function Today({ app }: { app: AppApi }) {
           {st.state === 'trabalhando' && !otherBreak && <button disabled={busy} onClick={() => setOtherBreak(true)}>Outra pausa</button>}
           {st.state === 'trabalhando' && otherBreak && <button disabled={busy} onClick={() => act(() => actions.startBreak('outra', note))}>Confirmar pausa (motivo no campo acima)</button>}
           {st.state === 'em_pausa' && <button className="primary big" disabled={busy} onClick={() => act(actions.endBreak)}>{st.openBreak?.kind === 'almoco' ? 'Retornar do almoço' : 'Retornar da pausa'}</button>}
-          {st.session && <button className="danger big" disabled={busy} onClick={() => act(() => actions.endSession(note))}>{st.session.kind === 'adicional' ? 'Encerrar atividade adicional' : 'Encerrar jornada'}</button>}
+          {st.session && <button className="strong big" disabled={busy} onClick={() => act(() => actions.endSession(note))}>{st.session.kind === 'adicional' ? 'Encerrar atividade adicional' : 'Encerrar jornada'}</button>}
         </div>
         {versions[0].holidays?.[today] && <p className="info">Hoje é feriado ({versions[0].holidays[today]}): todo o tempo trabalhado conta como adicional.</p>}
-        {pendingOld.length > 0 && <p className="warn">⚠ {pendingOld.length} registro(s) incompleto(s) em outros dias. Corrija em Histórico.</p>}
+        {pendingOld.length > 0 && <p className="warn" role="status">⚠ {pendingOld.length} registro(s) incompleto(s) em outros dias. Corrija em Histórico.</p>}
       </section>
 
-      <div className="money-toggle">
-        <button className="link eye" aria-pressed={showMoney} aria-label={showMoney ? 'Ocultar valores' : 'Mostrar valores'} title={showMoney ? 'Ocultar valores' : 'Mostrar valores'} onClick={toggleMoney}>
-          <EyeIcon open={showMoney} /> {showMoney ? 'Ocultar valores' : 'Mostrar valores'}
-        </button>
-      </div>
-      <section className="grid">
+      <h2 className="grid-group" id="g-hoje">Hoje</h2>
+      <section className="grid" aria-labelledby="g-hoje">
         <Stat label="Regular hoje" value={fmtDuration(day?.regularSeconds ?? 0)} />
         <Stat label="Adicional hoje" value={fmtDuration(day?.additionalSeconds ?? 0)} accent />
         <Stat label="Intervalos hoje" value={fmtDuration(day?.breakSeconds ?? 0)} />
+      </section>
+      <div className="row-between">
+        <h2 className="grid-group" id="g-mes">No mês</h2>
+        <button className="link eye" aria-pressed={showMoney} onClick={toggleMoney}>
+          <EyeIcon open={showMoney} /> {showMoney ? 'Ocultar valores' : 'Mostrar valores'}
+        </button>
+      </div>
+      <section className="grid" aria-labelledby="g-mes">
         <Stat label="Adicionais no mês" value={fmtDuration(summary.additionalSeconds)} sub={`${fmtDecimalHours(summary.additionalSeconds)} h decimais`} accent />
-        <Stat label="Valor adicionais no mês" value={money(summary.additionalCents)} accent />
-        <Stat label="Valor fixo mensal" value={money(summary.fixedCents)} />
         <Stat label="Saldo banco de horas" value={fmtDuration(sumLots(lotsBefore(closedBankMonths(app.data), app.data?.bankAdjustments ?? [], versions)))} />
-        <Stat label="Total previsto (100% pago)" value={money(summary.totalCents)} big />
+        {showMoney && <>
+          <Stat label="Total previsto (100% pago)" value={fmtMoney(summary.totalCents)} big />
+          <Stat label="Valor adicionais no mês" value={fmtMoney(summary.additionalCents)} accent />
+          <Stat label="Valor fixo mensal" value={fmtMoney(summary.fixedCents)} />
+        </>}
       </section>
       <p className="muted small">{(cfg.rule ?? 'faixas') === 'diaria'
         ? 'Em dia útil, até a carga do dia conta como regular (as faixas são sugestão); o que passar é adicional. Fim de semana e feriado são adicionais. Falta nunca desconta do valor; no fechamento sai do banco de horas, se houver saldo.'

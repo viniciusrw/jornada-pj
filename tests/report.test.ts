@@ -61,3 +61,20 @@ describe('E-mail de aprovação', () => {
     expect(u.startsWith('mailto:chefe@empresa.com?cc=a%40x.com%2Cb%40y.com&subject=Assunto%20%C3%A1')).toBe(true);
   });
 });
+
+import { ongoingSession } from '../src/domain/calc';
+describe('Sessão em andamento não é pendência', () => {
+  const now = at('2026-12-08', '10:30');
+  it('identifica a sessão aberta há menos de 24h', () => {
+    expect(ongoingSession(sessions, now)?.id).toBe('d');
+    expect(ongoingSession(sessions, at('2026-12-09', '09:00'))).toBeUndefined();
+  });
+  it('relatório não marca a sessão em andamento como pendente', () => {
+    const r = buildReport('2026-12', sessions, [DEFAULT_SETTINGS], { professionalName: 'F', clientName: 'A' }, undefined, 'd');
+    expect(r.pending).toHaveLength(0);
+    expect(r.ongoingId).toBe('d');
+    const day = r.days.find((x) => x.date === '2026-12-08')!;
+    expect(day.pending).toBe(false);
+    expect(day.sessions[0].pending).toBe(false);
+  });
+});
