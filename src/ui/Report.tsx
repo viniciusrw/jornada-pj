@@ -1,3 +1,4 @@
+import { useModal } from './useModal';
 import { useMemo, useState } from 'react';
 import type { AppApi } from '../state/useApp';
 import { useNow } from '../state/useApp';
@@ -157,7 +158,7 @@ export function Report({ app }: { app: AppApi }) {
               {deductMax === 0 && <p className="muted small">Sem saldo no banco de horas: nada é abatido.</p>}
             </div>
           )}
-          {choiceError ? <p className="error">{choiceError}</p> : report.bank && (
+          {choiceError ? <p className="error" role="alert">{choiceError}</p> : report.bank && (
             <p className="small">
               Pagas no mês: <strong>{fmtDuration(report.bank.paidSeconds)}</strong> ({fmtMoney(report.bank.paidCents)})
               {report.bank.redeemSeconds > 0 && <> + resgatadas <strong>{fmtDuration(report.bank.redeemSeconds)}</strong> ({fmtMoney(report.bank.redeemCents)}, valor de origem)</>}
@@ -195,7 +196,7 @@ export function Report({ app }: { app: AppApi }) {
         </details>}
       </section>
 
-      {closure?.status === 'fechado' && <p className="info">🔒 Mês fechado em {closure.closedAt ? fmtDate(localDate(closure.closedAt, tz)) : ''}. Relatório gerado a partir dos registros e parâmetros preservados no fechamento.</p>}
+      {closure?.status === 'fechado' && <p className="info" role="status">🔒 Mês fechado em {closure.closedAt ? fmtDate(localDate(closure.closedAt, tz)) : ''}. Relatório gerado a partir dos registros e parâmetros preservados no fechamento.</p>}
       {closure?.status === 'reaberto' && <p className="warn no-print">Mês reaberto{closure.reopenReason ? `: ${closure.reopenReason}` : ''}. Feche novamente após as correções.</p>}
 
       <ReportView report={report} />
@@ -213,6 +214,7 @@ function downloadBlob(name: string, blob: Blob) {
 }
 
 function SendDialog({ sent, to, cc, month, onClose }: { sent: Sent; to: string; cc: string; month: string; onClose: () => void }) {
+  useModal(onClose);
   const [copied, setCopied] = useState(false);
   const files = [new File([sent.pdf], `jornada-${month}.pdf`, { type: 'application/pdf' }), new File([sent.csv], `jornada-${month}.csv`, { type: 'text/csv' })];
   const canShareFiles = typeof navigator.canShare === 'function' && navigator.canShare({ files });
@@ -241,6 +243,7 @@ function SendDialog({ sent, to, cc, month, onClose }: { sent: Sent; to: string; 
 
 /** Mostra o que o aprovador vai ver (página do link, e-mail e anexos), sem fechar o mês nem enviar nada. */
 function SimulateDialog({ report, profile, month, onClose }: { report: ReturnType<typeof buildReport>; profile: Profile; month: string; onClose: () => void }) {
+  useModal(onClose);
   const link = '(o link é gerado no envio)';
   const subject = fillTemplate(profile.emailSubject || DEFAULT_SUBJECT, report, profile, link, { hoursOnly: true });
   const body = fillTemplate(profile.emailBody || DEFAULT_BODY, report, profile, link, { hoursOnly: true });

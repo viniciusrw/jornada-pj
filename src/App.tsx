@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from './state/useApp';
 import { repo } from './data';
 import { Login } from './ui/Login';
@@ -10,6 +10,7 @@ import { ApprovalPage } from './ui/ApprovalPage';
 import { APP_VERSION, CHANGELOG } from './changelog';
 
 type Tab = 'hoje' | 'historico' | 'relatorio' | 'config';
+const tabFromHash = (): Tab => { const h = location.hash.replace(/^#\/?/, ''); return (['hoje', 'historico', 'relatorio', 'config'] as Tab[]).includes(h as Tab) ? (h as Tab) : 'hoje'; };
 const TABS: Array<[Tab, string, string]> = [['hoje', 'Hoje', '⏱'], ['historico', 'Histórico', '📅'], ['relatorio', 'Relatório', '📄'], ['config', 'Ajustes', '⚙']];
 
 export default function App() {
@@ -20,7 +21,9 @@ export default function App() {
 
 function MainApp() {
   const app = useApp();
-  const [tab, setTab] = useState<Tab>('hoje');
+  const [tab, setTabState] = useState<Tab>(tabFromHash);
+  const setTab = (t: Tab) => { setTabState(t); if (location.hash !== `#/${t}`) history.replaceState(null, '', `#/${t}`); };
+  useEffect(() => { const on = () => setTabState(tabFromHash()); addEventListener('hashchange', on); return () => removeEventListener('hashchange', on); }, []);
   const [seen, setSeen] = useState(() => localStorage.getItem('jornada-pj-versao-vista'));
   const showNews = seen !== APP_VERSION;
   const dismissNews = () => { localStorage.setItem('jornada-pj-versao-vista', APP_VERSION); setSeen(APP_VERSION); };
@@ -46,7 +49,7 @@ function MainApp() {
           <button className="link" onClick={dismissNews}>ok, entendi</button>
         </div>
       )}
-      {app.error && <p className="error banner no-print" onClick={() => app.setError(null)}>{app.error} <small>(tocar para fechar)</small></p>}
+      {app.error && <p className="error banner no-print" role="alert">{app.error} <button className="link banner-close" aria-label="Fechar aviso" onClick={() => app.setError(null)}>✕</button></p>}
       <main>
         {!app.data ? <p className="muted">Carregando dados…</p> : (
           <>
@@ -57,9 +60,9 @@ function MainApp() {
           </>
         )}
       </main>
-      <nav className="tabs no-print">
+      <nav className="tabs no-print" aria-label="Abas">
         {TABS.map(([id, label, icon]) => (
-          <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}><span>{icon}</span>{label}</button>
+          <button key={id} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}><span aria-hidden="true">{icon}</span>{label}</button>
         ))}
       </nav>
     </div>

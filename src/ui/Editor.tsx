@@ -1,3 +1,4 @@
+import { useModal } from './useModal';
 import { useState } from 'react';
 import type { AppApi } from '../state/useApp';
 import { repo } from '../data';
@@ -10,6 +11,7 @@ interface DraftBreak { id: string; isNew: boolean; kind: BreakKind; start: strin
 
 /** Edição/inclusão manual de uma sessão com suas pausas. Exige motivo. */
 export function SessionEditor({ app, session, defaultDate, defaultKind = 'jornada', onClose }: { app: AppApi; session?: WorkSession; defaultDate?: string; defaultKind?: SessionKind; onClose: () => void }) {
+  useModal(onClose);
   const extra = !session && defaultKind === 'adicional';
   const tz = app.versions[0].timezone;
   const isNew = !session;
@@ -87,7 +89,7 @@ export function SessionEditor({ app, session, defaultDate, defaultKind = 'jornad
         <label className="highlight">Motivo da {isNew ? 'inclusão' : 'alteração'} (obrigatório)
           <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ex.: esqueci de registrar a saída" />
         </label>
-        {err && <p className="error">{err}</p>}
+        {err && <p className="error" role="alert">{err}</p>}
         <div className="actions">
           <button className="primary" disabled={busy} onClick={save}>Salvar</button>
           <button disabled={busy} onClick={onClose}>Cancelar</button>

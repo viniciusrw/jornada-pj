@@ -2,6 +2,18 @@
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--fg); background: var(--bg); }
 @media (prefers-color-scheme: dark) { :root { --bg:#0f141a; --card:#18202a; --fg:#e6edf3; --muted:#9aa7b4; --line:#2a3542; --accent-bg:#3a2a12; --reg:#16263d; } }
 * { box-sizing: border-box; }
+:root { color-scheme: light dark; -webkit-tap-highlight-color: transparent; }
+button, a, input, select, textarea, summary { touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+button:focus:not(:focus-visible) { outline: none; }
+button:not(:disabled):hover { filter: brightness(.96); border-color: var(--primary); }
+button.link:not(:disabled):hover { text-decoration: underline; filter: none; }
+.tabs button:not(:disabled):hover { color: var(--primary); filter: none; }
+select { background-color: var(--card); color: var(--fg); }
+h1, h2, h3 { text-wrap: balance; }
+.modal { overscroll-behavior: contain; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+.banner-close { margin-left: 8px; }
 body { margin: 0; }
 .app { max-width: 960px; margin: 0 auto; padding: 0 12px 84px; }
 header { display:flex; justify-content:space-between; align-items:center; padding: 12px 0; }

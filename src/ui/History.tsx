@@ -1,3 +1,4 @@
+import { useModal } from './useModal';
 import { useEffect, useMemo, useState } from 'react';
 import type { AppApi } from '../state/useApp';
 import { useNow } from '../state/useApp';
@@ -39,7 +40,7 @@ export function History({ app }: { app: AppApi }) {
         <h2>{monthLabel(month)}</h2>
         <button onClick={() => setMonth(shiftMonth(month, 1))}>›</button>
       </div>
-      {closed && <p className="info">🔒 Mês fechado. Para alterar registros, reabra-o na aba Relatório.</p>}
+      {closed && <p className="info" role="status">🔒 Mês fechado. Para alterar registros, reabra-o na aba Relatório.</p>}
       {pendingAll.length > 0 && <div className="warn">⚠ Registros incompletos: {pendingAll.map((s) => <button key={s.id} className="link" onClick={() => { const d = localDate(s.start, tz); setMonth(d.slice(0, 7)); setSelected(d); }}>{fmtDate(localDate(s.start, tz))}</button>)}</div>}
       <div className="calendar">
         {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((w, i) => <div key={i} className="cal-head">{w}</div>)}
@@ -47,7 +48,8 @@ export function History({ app }: { app: AppApi }) {
         {days.map((d) => {
           const info = dayInfo(d);
           return (
-            <button key={d} title={app.versions[0].holidays?.[d]} className={`cal-day ${d === selected ? 'sel' : ''} ${info?.pending ? 'pending' : ''} ${[0, 6].includes(weekday(d)) || app.versions[0].holidays?.[d] ? 'weekend' : ''}`} onClick={() => setSelected(d)}>
+            <button key={d} title={app.versions[0].holidays?.[d]} aria-pressed={d === selected}
+              aria-label={`${fmtDate(d)}${app.versions[0].holidays?.[d] ? `, feriado: ${app.versions[0].holidays[d]}` : ''}${info ? `, regular ${fmtDuration(info.regularSeconds)}, adicional ${fmtDuration(info.additionalSeconds)}` : ', sem registro'}${info?.pending ? ', registro incompleto' : ''}`} className={`cal-day ${d === selected ? 'sel' : ''} ${info?.pending ? 'pending' : ''} ${[0, 6].includes(weekday(d)) || app.versions[0].holidays?.[d] ? 'weekend' : ''}`} onClick={() => setSelected(d)}>
               <span className="cal-num">{Number(d.slice(8))}{app.versions[0].holidays?.[d] && <span className="hol"> F</span>}</span>
               {info && info.regularSeconds > 0 && <span className="cal-r">{fmtDuration(info.regularSeconds)}</span>}
               {info && info.additionalSeconds > 0 && <span className="cal-a">+{fmtDuration(info.additionalSeconds)}</span>}
@@ -101,6 +103,7 @@ export function describeTimes(d: Record<string, unknown> | null, tz: string): st
 }
 
 export function AuditDialog({ entityIds, tz, onClose }: { entityIds?: string[]; tz: string; onClose: () => void }) {
+  useModal(onClose);
   const [rows, setRows] = useState<AuditEntry[] | null>(null);
   useEffect(() => { repo.audit().then((r) => setRows(entityIds ? r.filter((x) => entityIds.includes(x.entityId)) : r)); }, [entityIds]);
   return (

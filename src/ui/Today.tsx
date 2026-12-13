@@ -67,7 +67,7 @@ export function Today({ app }: { app: AppApi }) {
           {st.state === 'em_pausa' && <button className="primary big" disabled={busy} onClick={() => act(actions.endBreak)}>{st.openBreak?.kind === 'almoco' ? 'Retornar do almoço' : 'Retornar da pausa'}</button>}
           {st.session && <button className="danger big" disabled={busy} onClick={() => act(() => actions.endSession(note))}>{st.session.kind === 'adicional' ? 'Encerrar atividade adicional' : 'Encerrar jornada'}</button>}
         </div>
-        {versions[0].holidays?.[today] && <p className="info">Hoje é feriado ({versions[0].holidays[today]}): todo o tempo trabalhado conta como adicional.</p>}
+        {versions[0].holidays?.[today] && <p className="info" role="status">Hoje é feriado ({versions[0].holidays[today]}): todo o tempo trabalhado conta como adicional.</p>}
         {pendingOld.length > 0 && <p className="warn">⚠ {pendingOld.length} registro(s) incompleto(s) em outros dias. Corrija em Histórico.</p>}
       </section>
 

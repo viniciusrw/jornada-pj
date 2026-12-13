@@ -167,9 +167,9 @@ export function Settings({ app }: { app: AppApi }) {
         <p className="muted small">Usado no botão “Enviar para aprovação” do Relatório. O aprovador recebe um link e aprova sem precisar de conta.</p>
         <div className="row">
           <label>Nome do aprovador<input value={profile.approverName ?? ''} onChange={(e) => setProfile({ ...profile, approverName: e.target.value })} /></label>
-          <label>E-mail do aprovador<input type="email" value={profile.approverEmail ?? ''} onChange={(e) => setProfile({ ...profile, approverEmail: e.target.value })} /></label>
+          <label>E-mail do aprovador<input type="email" autoComplete="off" spellCheck={false} value={profile.approverEmail ?? ''} onChange={(e) => setProfile({ ...profile, approverEmail: e.target.value })} /></label>
         </div>
-        <label>Cópia (CC), separados por vírgula<input value={profile.ccEmails ?? ''} onChange={(e) => setProfile({ ...profile, ccEmails: e.target.value })} /></label>
+        <label>Cópia (CC), separados por vírgula<input type="text" inputMode="email" autoComplete="off" spellCheck={false} value={profile.ccEmails ?? ''} onChange={(e) => setProfile({ ...profile, ccEmails: e.target.value })} /></label>
         <label>Assunto do e-mail<input value={profile.emailSubject || DEFAULT_SUBJECT} onChange={(e) => setProfile({ ...profile, emailSubject: e.target.value })} /></label>
         <label>Texto do e-mail<textarea rows={10} value={profile.emailBody || DEFAULT_BODY} onChange={(e) => setProfile({ ...profile, emailBody: e.target.value })} /></label>
         <p className="muted small">Campos disponíveis: {'{mes} {profissional} {cliente} {aprovador} {horas_regulares} {horas_adicionais} {horas_decimais} {horas_pagas} {percentual} {horas_banco} {saldo_banco} {link}'}. O envio para aprovação não mostra valores em R$: linhas com {'{valor_adicionais} {valor_fixo} {total}'} são retiradas automaticamente.</p>
@@ -238,7 +238,7 @@ export function Settings({ app }: { app: AppApi }) {
           <button className="primary" onClick={saveVersion}>{editingId ? 'Salvar alterações' : 'Salvar nova vigência'}</button>
           {editingId && <button onClick={cancelEdit}>Cancelar edição</button>}
         </div>
-        {msg && <p className="info">{msg}</p>}
+        {msg && <p className="info" role="status">{msg}</p>}
       </section>
 
       <section className="card">

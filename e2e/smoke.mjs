@@ -229,6 +229,13 @@ await page.locator('.manual-modal').getByRole('heading', { name: 'Enviar para ap
 if (process.env.MANUAL_SHOT) await page.screenshot({ path: process.env.MANUAL_SHOT });
 await page.locator('.manual-modal').getByRole('button', { name: 'Fechar manual' }).first().click();
 step('manual aberto em Ajustes, com índice');
+await page.getByRole('button', { name: /Abrir manual/ }).click();
+await page.locator('.manual-modal').waitFor();
+await page.keyboard.press('Escape');
+await page.locator('.manual-modal').waitFor({ state: 'detached' });
+await page.reload();
+await page.locator('nav.tabs button[aria-current="page"]', { hasText: 'Ajustes' }).waitFor();
+step('Esc fecha janelas; aba aberta continua após recarregar');
 if (await page.locator('.version.vigente').getByRole('button', { name: 'excluir' }).isEnabled()) throw new Error('única vigência excluível');
 await page.screenshot({ path: process.env.SHOT || '/tmp/ajustes.png', fullPage: true });
 await ap.screenshot({ path: '/tmp/aprovacao.png', fullPage: false });

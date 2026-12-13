@@ -1,3 +1,4 @@
+import { useModal } from './useModal';
 import { Fragment, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import manual from '../../docs/MANUAL.md?raw';
@@ -41,9 +42,10 @@ function inline(text: string): ReactNode {
 }
 
 export function Manual({ onClose }: { onClose: () => void }) {
+  useModal(onClose);
   const blocks = useMemo(() => parseManual(manual), []);
   const toc = blocks.filter((b): b is Extract<Block, { t: 'h' }> => b.t === 'h' && b.level === 2);
-  const go = (id: string) => document.getElementById(`manual-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const go = (id: string) => document.getElementById(`manual-${id}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   return (
     <div className="modal manual-modal" role="dialog" aria-modal="true" aria-label="Manual do aplicativo">
       <div className="modal-body wide">

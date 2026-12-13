@@ -21,7 +21,7 @@ export function Login() {
         <label>E-mail<input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
         <label>Senha<input type="password" autoComplete={mode === 'entrar' ? 'current-password' : 'new-password'} minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         <button className="primary" disabled={busy}>{mode === 'entrar' ? 'Entrar' : 'Criar conta'}</button>
-        {msg && <p className="error">{msg}</p>}
+        {msg && <p className="error" role="alert">{msg}</p>}
         <button type="button" className="link" onClick={() => setMode(mode === 'entrar' ? 'criar' : 'entrar')}>
           {mode === 'entrar' ? 'Primeiro acesso? Criar conta' : 'Já tenho conta'}
         </button>

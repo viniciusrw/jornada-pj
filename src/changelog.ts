@@ -2,6 +2,12 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const CHANGELOG: Release[] = [
+  { version: '1.8.1', date: '2026-12-13', items: [
+    'Janelas (corrigir, simulação, manual, histórico) fecham com Esc e não deixam a página de fundo rolar.',
+    'Contorno de foco visível ao usar teclado e destaque ao passar o mouse nos botões.',
+    'Ao recarregar, o app volta para a aba que estava aberta.',
+    'Melhorias para leitores de tela (calendário com data completa, avisos anunciados) e cores do modo escuro na barra do navegador.',
+  ] },
   { version: '1.8.0', date: '2026-12-11', items: [
     'Manual do aplicativo em Ajustes → Abrir manual: abas, lançamento de horas, histórico, relatório, fechamento, aprovação, banco de horas e vigências.',
   ] },
@@ -10,23 +16,23 @@ export const CHANGELOG: Release[] = [
   ] },
   { version: '1.7.0', date: '2026-12-11', items: [
     'Aprovação mostra só horas: link, e-mail, PDF e CSV enviados ao aprovador não têm valores em R$ nem banco de horas.',
-    'Botão "Simular aprovação" no Relatório: mostra o que o aprovador vai receber, sem fechar o mês e sem enviar.',
+    'Botão “Simular aprovação” no Relatório: mostra o que o aprovador vai receber, sem fechar o mês e sem enviar.',
   ] },
   { version: '1.6.0', date: '2026-12-11', items: [
     'Nova regra de carga diária: as faixas 08h30–12h e 13h30–18h viram sugestão; até 8h no dia útil é regular e só o excedente é adicional.',
-    'Registros de "atividade adicional" completam primeiro as 8h do dia; só o excedente é extra. Fim de semana e feriado continuam todo adicionais.',
+    'Registros de “atividade adicional” completam primeiro as 8h do dia; só o excedente é extra. Fim de semana e feriado continuam todo adicionais.',
     'Fechamento: horas que faltaram para as 8h em dias trabalhados são abatidas do banco de horas, se houver saldo. Nunca reduz o valor pago.',
     'Em Ajustes, cada vigência mostra e permite escolher a regra (carga diária ou pelas faixas).',
     'Tela Hoje: valores em R$ ficam ocultos; toque no olho para mostrar ou esconder.',
   ] },
   { version: '1.5.1', date: '2026-12-10', items: [
-    'Botão "Sair" (logout) no topo da tela principal.',
+    'Botão “Sair” (logout) no topo da tela principal.',
   ] },
   { version: '1.5.0', date: '2026-12-10', items: [
     'Atualização automática do app instalado quando sai uma versão nova.',
     'Número da versão e esta lista de novidades em Ajustes.',
     'Fechamento do mês só fica disponível a partir do último dia do mês (antes disso, os valores são prévia).',
-    'Botão "Desfazer fechamento (reabrir mês)" mais claro.',
+    'Botão “Desfazer fechamento (reabrir mês)” mais claro.',
   ] },
   { version: '1.4.0', date: '2026-12-10', items: [
     'Vigências marcadas como Vigente, Futura ou Encerrada, com o período de validade.',
@@ -39,8 +45,8 @@ export const CHANGELOG: Release[] = [
     'Feriados nacionais abonados (trabalho neles é adicional), pontos facultativos opcionais e feriados municipais.',
   ] },
   { version: '1.2.0', date: '2026-12-10', items: [
-    'Histórico com botões separados "+ Jornada" e "+ Atividade adicional".',
-    'Aviso de que "corrigir" altera o registro existente.',
+    'Histórico com botões separados “+ Jornada” e “+ Atividade adicional”.',
+    'Aviso de que “corrigir” altera o registro existente.',
   ] },
   { version: '1.1.0', date: '2026-12-10', items: [
     'Aprovação mensal por link enviado pelo seu e-mail, com PDF e CSV.',

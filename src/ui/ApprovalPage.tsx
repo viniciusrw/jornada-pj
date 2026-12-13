@@ -39,7 +39,7 @@ export function ApprovalPage({ token, preview }: { token: string; preview?: Mont
   }
 
   if (data === undefined) return <div className="center muted">Carregando…</div>;
-  if (!data || !report) return <div className="login"><h1>Jornada PJ</h1><p className="error">{err ?? 'Link de aprovação inválido ou expirado.'}</p></div>;
+  if (!data || !report) return <div className="login"><h1>Jornada PJ</h1><p className="error" role="alert">{err ?? 'Link de aprovação inválido ou expirado.'}</p></div>;
 
   return (
     <div className="app approval-page">
@@ -53,7 +53,7 @@ export function ApprovalPage({ token, preview }: { token: string; preview?: Mont
           <>
             <label>Seu nome<input value={name} onChange={(e) => setName(e.target.value)} /></label>
             <label>Comentário {`(obrigatório para solicitar ajuste)`}<textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
-            {err && <p className="error">{err}</p>}
+            {err && <p className="error" role="alert">{err}</p>}
             <div className="actions">
               <button className="primary big" disabled={busy} onClick={() => decide('aprovado')}>Aprovar</button>
               <button className="danger big" disabled={busy} onClick={() => decide('ajuste_solicitado')}>Solicitar ajuste</button>
