@@ -145,7 +145,7 @@ Abre este manual.
 
 ### Aparência
 
-Escolha **Visual novo**, com moldura escura e botões em pílula, ou **Visual clássico**, o visual anterior do app. A escolha vale para cada aparelho e pode ser trocada a qualquer momento. Os dois seguem o modo claro ou escuro do aparelho.
+Escolha **Visual novo**, com moldura azul-marinho, destaques em papaia e botões em pílula, ou **Visual clássico**, o visual anterior do app. A escolha vale para cada aparelho e pode ser trocada a qualquer momento. Os dois seguem o modo claro ou escuro do aparelho.
 
 ### Perfil (para o relatório)
 

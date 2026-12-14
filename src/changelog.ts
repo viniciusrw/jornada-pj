@@ -2,6 +2,9 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const CHANGELOG: Release[] = [
+  { version: '1.9.1', date: '2026-12-14', items: [
+    'Visual novo com a paleta TI Professional: azul-marinho na moldura, papaia nas ações principais (texto em marinho), azul elétrico nos links e céu nos detalhes sobre o marinho.',
+  ] },
   { version: '1.9.0', date: '2026-12-13', items: [
     'Visual novo: moldura escura, cartão do dia em destaque, botões em pílula, fonte Inter e ícones de traço nas abas.',
     'Em Ajustes → Aparência, você escolhe entre o visual novo e o visual clássico (vale para cada aparelho).',

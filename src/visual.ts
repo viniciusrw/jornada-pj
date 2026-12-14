@@ -11,7 +11,7 @@ export function applyVisual(v: Visual = getVisual()) {
   // a barra do navegador acompanha a moldura do visual
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
     const dark = (m.getAttribute('media') || '').includes('dark');
-    m.setAttribute('content', v === 'novo' ? '#171721' : dark ? '#0f141a' : '#f4f6f8');
+    m.setAttribute('content', v === 'novo' ? (dark ? '#06112A' : '#0B1B3F') : dark ? '#0f141a' : '#f4f6f8');
   });
 }
 
