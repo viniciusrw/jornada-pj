@@ -63,12 +63,23 @@ export function Settings({ app }: { app: AppApi }) {
     await app.actions.run(() => repo.saveProfile(p));
   }
 
+  const [adjMsg, setAdjMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [adjBusy, setAdjBusy] = useState(false);
   async function addAdjustment() {
+    setAdjMsg(null);
     const secs = parseDuration(adjHours);
-    if (!secs || secs <= 0) { setMsg('Informe as horas do ajuste (ex.: 2:30).'); return; }
-    if (!adjReason.trim()) { setMsg('Informe o motivo do ajuste.'); return; }
-    const ok = await app.actions.run(() => repo.addBankAdjustment({ date: adjDate, seconds: adjSign * secs, reason: adjReason.trim(), rate: adjSign > 0 ? rateAt(adjDate, app.versions) : null }));
-    if (ok) { setAdjHours(''); setAdjReason(''); setMsg('Ajuste registrado.'); }
+    if (!secs || secs <= 0) { setAdjMsg({ ok: false, text: 'Informe as horas do ajuste, por exemplo 12:30 ou 12h.' }); return; }
+    if (!adjDate) { setAdjMsg({ ok: false, text: 'Informe a data do ajuste.' }); return; }
+    if (!adjReason.trim()) { setAdjMsg({ ok: false, text: 'Informe o motivo do ajuste.' }); return; }
+    setAdjBusy(true);
+    try {
+      await repo.addBankAdjustment({ date: adjDate, seconds: adjSign * secs, reason: adjReason.trim(), rate: adjSign > 0 ? rateAt(adjDate, app.versions) : null });
+      await app.reload();
+      setAdjHours(''); setAdjReason('');
+      setAdjMsg({ ok: true, text: `Ajuste registrado: ${adjSign > 0 ? '+' : '−'}${fmtDur(secs)} em ${fmtDate(adjDate)}.` });
+    } catch (e) {
+      setAdjMsg({ ok: false, text: `Não foi registrado: ${e instanceof Error ? e.message : String(e)}` });
+    } finally { setAdjBusy(false); }
   }
 
   const setRange = (d: number, i: number, p: Partial<TimeRange>) => setDraft((x) => ({ ...x, schedule: x.schedule.map((day, di) => (di === d ? day.map((r, ri) => (ri === i ? { ...r, ...p } : r)) : day)) }));
@@ -170,7 +181,8 @@ export function Settings({ app }: { app: AppApi }) {
           <label>Horas (h:mm)<input placeholder="2:30" value={adjHours} onChange={(e) => setAdjHours(e.target.value)} /></label>
         </div>
         <label className="highlight">Motivo (obrigatório)<input value={adjReason} onChange={(e) => setAdjReason(e.target.value)} /></label>
-        <button onClick={addAdjustment}>Registrar ajuste</button>
+        <button className="primary" disabled={adjBusy} onClick={addAdjustment}>{adjBusy ? 'Registrando…' : 'Registrar ajuste'}</button>
+        {adjMsg && <p className={adjMsg.ok ? 'info' : 'error'} role={adjMsg.ok ? 'status' : 'alert'}>{adjMsg.text}</p>}
         <p className="muted small">Ajustes não podem ser editados: para corrigir, registre outro de sinal contrário. Créditos manuais usam o valor da hora vigente na data.</p>
       </section>
 

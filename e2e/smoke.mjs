@@ -200,12 +200,12 @@ await page.getByLabel('Tipo').selectOption('-1');
 await page.getByLabel('Horas (h:mm)').fill('1:00');
 await page.getByLabel('Motivo (obrigatório)').fill('folga');
 await page.getByRole('button', { name: 'Registrar ajuste' }).click();
-await page.getByText(/ficaria negativo/).waitFor(); step('débito acima do saldo bloqueado');
-await page.locator('.banner').click();
+await page.getByText(/Não foi registrado: .*ficaria negativo/).waitFor(); step('débito acima do saldo bloqueado, com aviso ao lado do botão');
 await page.getByLabel('Tipo').selectOption('1');
 await page.getByLabel('Horas (h:mm)').fill('1:30');
 await page.getByLabel('Motivo (obrigatório)').fill('Saldo anterior ao app');
 await page.getByRole('button', { name: 'Registrar ajuste' }).click();
+await page.getByText('Ajuste registrado: +1h30').waitFor();
 await page.getByText('Saldo atual: 1h30').waitFor(); step('ajuste manual de crédito registrado no extrato');
 // vigências
 await page.getByRole('button', { name: 'Salvar nova vigência' }).click();

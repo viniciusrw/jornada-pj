@@ -2,6 +2,10 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const CHANGELOG: Release[] = [
+  { version: '1.9.2', date: '2026-12-15', items: [
+    'Banco de horas: o resultado do ajuste manual (registrado ou o motivo do erro) aparece logo abaixo do botão.',
+    'Campos de horas aceitam também 12h, 12:30h, 2h30min e 45min.',
+  ] },
   { version: '1.9.1', date: '2026-12-14', items: [
     'Visual novo com a paleta TI Professional: azul-marinho na moldura, papaia nas ações principais (texto em marinho), azul elétrico nos links e céu nos detalhes sobre o marinho.',
   ] },
