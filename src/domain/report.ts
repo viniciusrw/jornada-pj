@@ -165,9 +165,11 @@ export function bankLines(r: MonthReport, opts: { hoursOnly?: boolean } = {}): A
   const money = !opts.hoursOnly;
   const b = r.bank;
   if (!b) return [];
-  if (b.paidPercent === 100 && b.redeemSeconds === 0 && b.balanceBefore === 0) return money ? [] : [['Saldo do banco de horas', fmtDuration(b.balanceAfter)]];
+  const comp = b.compensatedSeconds ?? 0;
+  if (b.paidPercent === 100 && comp === 0 && b.redeemSeconds === 0 && b.balanceBefore === 0) return money ? [] : [['Saldo do banco de horas', fmtDuration(b.balanceAfter)]];
   const pct = b.paidPercent.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + '%';
   const out: Array<[string, string]> = [
+    ...(comp > 0 ? [['Horas compensadas (abatidas das adicionais)', `${fmtDuration(comp)} (${(b.compensations ?? []).map((c) => fmtDate(c.date).slice(0, 5)).join(', ')})`] as [string, string]] : []),
     ['Percentual pago no mês', pct],
     ['Horas do mês pagas', `${fmtDuration(b.paidSeconds)} (${fmtDecimalHours(b.paidSeconds)} h)${money ? ` · ${fmtMoney(b.paidCents)}` : ''}`],
     ['Horas do mês para o banco', `${fmtDuration(b.creditSeconds)} (${fmtDecimalHours(b.creditSeconds)} h)`],

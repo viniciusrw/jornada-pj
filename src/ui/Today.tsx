@@ -6,7 +6,7 @@ import { addDays, localDate, zonedToUtc } from '../domain/time';
 import { fmtDecimalHours, fmtDuration, fmtMoney, fmtRate } from '../domain/format';
 import { hhmm, hhmmRef } from '../domain/report';
 import { currentMonth } from './util';
-import { lotsBefore, sumLots } from '../domain/bank';
+import { applyBank, FULL, lotsBefore, monthCompensations, sumLots } from '../domain/bank';
 import { closedBankMonths } from '../state/bank';
 
 const SHOW_KEY = 'jornada-pj-mostrar-valores';
@@ -34,6 +34,8 @@ export function Today({ app }: { app: AppApi }) {
   const summary = useMemo(() => summarizeMonth(month, sessions, versions, now), [month, sessions, versions, now]);
   const day = summary.days.find((d) => d.date === today);
   const allSegs = useMemo(() => classifyAll(sessions, versions, now), [sessions, versions, now]);
+  const bank = useMemo(() => applyBank(summary, allSegs, versions, { ...FULL, compensations: monthCompensations(month, app.data?.bankAdjustments ?? []) }, []), [summary, allSegs, versions, month, app.data]);
+  const compensated = bank.compensatedSeconds ?? 0;
   const lunchTaken = st.session?.breaks.some((b) => b.kind === 'almoco');
   const nextIsAdditional = st.state !== 'trabalhando' && st.state !== 'em_pausa' && hadJourneyToday;
   const cfg = settingsFor(today, versions);
@@ -80,11 +82,11 @@ export function Today({ app }: { app: AppApi }) {
         <Stat label="Regular hoje" value={fmtDuration(day?.regularSeconds ?? 0)} />
         <Stat label="Adicional hoje" value={fmtDuration(day?.additionalSeconds ?? 0)} accent />
         <Stat label="Intervalos hoje" value={fmtDuration(day?.breakSeconds ?? 0)} />
-        <Stat label="Adicionais no mês" value={fmtDuration(summary.additionalSeconds)} sub={`${fmtDecimalHours(summary.additionalSeconds)} h decimais`} accent />
-        <Stat label="Valor adicionais no mês" value={money(summary.additionalCents)} accent />
+        <Stat label="Adicionais no mês" value={fmtDuration(bank.paidSeconds)} sub={compensated > 0 ? `${fmtDuration(summary.additionalSeconds)} − ${fmtDuration(compensated)} compensadas` : `${fmtDecimalHours(summary.additionalSeconds)} h decimais`} accent />
+        <Stat label="Valor adicionais no mês" value={money(bank.additionalPaidCents)} accent />
         <Stat label="Valor fixo mensal" value={money(summary.fixedCents)} />
         <Stat label="Saldo banco de horas" value={fmtDuration(sumLots(lotsBefore(closedBankMonths(app.data), app.data?.bankAdjustments ?? [], versions)))} />
-        <Stat label="Total previsto (100% pago)" value={money(summary.totalCents)} big />
+        <Stat label="Total previsto (100% pago)" value={money(bank.totalCents)} big />
       </section>
       <p className="muted small">{(cfg.rule ?? 'faixas') === 'diaria'
         ? 'Em dia útil, até a carga do dia conta como regular (as faixas são sugestão); o que passar é adicional. Fim de semana e feriado são adicionais. Falta nunca desconta do valor; no fechamento sai do banco de horas, se houver saldo.'

@@ -197,14 +197,17 @@ export class LocalRepo implements Repo {
     this.write(st);
   }
   async audit() { return this.read().audit; }
-  async addBankAdjustment(a: BankAdjustment) {
-    if (!a.reason.trim()) throw new RepoError('Informe o motivo do ajuste.');
-    if (!a.seconds) throw new RepoError('Informe a quantidade de horas.');
+  async addBankAdjustments(list: BankAdjustment[]) {
     const st = this.read();
-    const next = [...st.bankAdjustments, { ...a, id: crypto.randomUUID() }].sort((x, y) => x.date.localeCompare(y.date));
+    for (const a of list) {
+      if (!a.reason.trim()) throw new RepoError('Informe o motivo do ajuste.');
+      if (!a.seconds) throw new RepoError('Informe a quantidade de horas.');
+      if (a.scope === 'mes' && st.closures.some((c) => c.status === 'fechado' && c.month === monthOf(a.date))) throw new RepoError('Mês fechado: reabra o mês antes de alterar as horas compensadas.');
+    }
+    const next = [...st.bankAdjustments, ...list.map((a) => ({ ...a, id: crypto.randomUUID() }))].sort((x, y) => x.date.localeCompare(y.date));
     this.bankCheck(st.closures, next);
     st.bankAdjustments = next;
-    this.log(st, 'bank_adjustments', a.date, 'ajuste_banco', null, a, a.reason);
+    for (const a of list) this.log(st, 'bank_adjustments', a.date, 'ajuste_banco', null, a, a.reason);
     this.write(st);
   }
 
