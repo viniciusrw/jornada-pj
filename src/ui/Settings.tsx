@@ -2,8 +2,8 @@ import { useState } from 'react';
 import type { AppApi } from '../state/useApp';
 import { useNow } from '../state/useApp';
 import { repo } from '../data';
-import { settingsFor, hourlyRateExact } from '../domain/calc';
-import { localDate } from '../domain/time';
+import { settingsFor, hourlyRateExact, summarizeMonth } from '../domain/calc';
+import { localDate, monthOf } from '../domain/time';
 import { fmtMoney, fmtRate } from '../domain/format';
 import { fmtDate } from '../domain/report';
 import type { SettingsVersion, TimeRange } from '../domain/types';
@@ -12,7 +12,8 @@ import { DEFAULT_BODY, DEFAULT_SUBJECT } from './email';
 import { Manual } from './Manual';
 import { getVisual, setVisual } from '../visual';
 import type { Visual } from '../visual';
-import { lotsBefore, rateAt, sumLots } from '../domain/bank';
+import { lotsBefore, monthCompensations, planDebit, rateAt, sumLots } from '../domain/bank';
+import type { BankAdjustment, DebitPlan } from '../domain/bank';
 import { fmtDuration as fmtDur } from '../domain/format';
 import { monthLabel } from '../domain/report';
 import { closedBankMonths } from '../state/bank';
@@ -51,8 +52,15 @@ export function Settings({ app }: { app: AppApi }) {
       ...(c.redeemSeconds ? [{ key: c.month + '-98', label: `Resgate pago em ${monthLabel(c.month)}`, seconds: -c.redeemSeconds }] : []),
       ...(c.deductSeconds ? [{ key: c.month + '-99d', label: `Faltas da carga diária em ${monthLabel(c.month)}`, seconds: -c.deductSeconds }] : []),
     ]),
-    ...adjustments.map((a) => ({ key: a.date, label: `Ajuste manual em ${fmtDate(a.date)}: ${a.reason}`, seconds: a.seconds })),
+    ...adjustments.filter((a) => a.scope !== 'mes').map((a) => ({ key: a.date, label: `Ajuste manual em ${fmtDate(a.date)}: ${a.reason}`, seconds: a.seconds })),
   ].sort((a, b) => b.key.localeCompare(a.key));
+
+  const compensations = [...new Set(adjustments.filter((a) => a.scope === 'mes').map((a) => monthOf(a.date)))].sort().reverse()
+    .flatMap((m) => monthCompensations(m, adjustments).reverse())
+    .map((c) => ({ ...c, closed: closedBank.some((b) => b.month === monthOf(c.date)), reason: [...new Set(adjustments.filter((a) => a.scope === 'mes' && a.date === c.date && a.seconds < 0).map((a) => a.reason))].join('; ') }));
+  const debitPlan = (secs: number) => planDebit(adjDate, secs, closedBank, adjustments, summarizeMonth(monthOf(adjDate), app.sessions, app.versions).additionalSeconds);
+  const adjSecs = parseDuration(adjHours);
+  const preview = adjSign < 0 && adjDate && adjSecs && adjSecs > 0 ? debitPlan(adjSecs) : null;
 
   const hcfg: HolidayConfig = profile.holidayConfig ?? DEFAULT_HOLIDAYS;
   const [holYear, setHolYear] = useState(Number(today.slice(0, 4)));
@@ -71,15 +79,27 @@ export function Settings({ app }: { app: AppApi }) {
     if (!secs || secs <= 0) { setAdjMsg({ ok: false, text: 'Informe as horas do ajuste, por exemplo 12:30 ou 12h.' }); return; }
     if (!adjDate) { setAdjMsg({ ok: false, text: 'Informe a data do ajuste.' }); return; }
     if (!adjReason.trim()) { setAdjMsg({ ok: false, text: 'Informe o motivo do ajuste.' }); return; }
+    const reason = adjReason.trim();
+    const plan = adjSign < 0 ? debitPlan(secs) : null;
+    if (plan?.error) { setAdjMsg({ ok: false, text: `Não foi registrado: ${plan.error}` }); return; }
+    const entries: BankAdjustment[] = !plan ? [{ date: adjDate, seconds: secs, reason, rate: rateAt(adjDate, app.versions) }] : [
+      ...(plan.bankSeconds > 0 ? [{ date: adjDate, seconds: -plan.bankSeconds, reason }] : []),
+      ...(plan.monthSeconds > 0 ? [{ date: adjDate, seconds: -plan.monthSeconds, reason, scope: 'mes' as const }] : []),
+    ];
     setAdjBusy(true);
     try {
-      await repo.addBankAdjustment({ date: adjDate, seconds: adjSign * secs, reason: adjReason.trim(), rate: adjSign > 0 ? rateAt(adjDate, app.versions) : null });
+      await repo.addBankAdjustments(entries);
       await app.reload();
       setAdjHours(''); setAdjReason('');
-      setAdjMsg({ ok: true, text: `Ajuste registrado: ${adjSign > 0 ? '+' : '−'}${fmtDur(secs)} em ${fmtDate(adjDate)}.` });
+      setAdjMsg({ ok: true, text: `Ajuste registrado: ${adjSign > 0 ? '+' : '−'}${fmtDur(secs)} em ${fmtDate(adjDate)}${plan ? ` (${planText(plan, adjDate)})` : ''}.` });
     } catch (e) {
       setAdjMsg({ ok: false, text: `Não foi registrado: ${e instanceof Error ? e.message : String(e)}` });
     } finally { setAdjBusy(false); }
+  }
+
+  async function undoCompensation(c: { date: string; seconds: number }) {
+    if (!confirm(`Estornar ${fmtDur(c.seconds)} compensadas em ${fmtDate(c.date)}? As horas voltam para as adicionais do mês.`)) return;
+    await app.actions.run(() => repo.addBankAdjustments([{ date: c.date, seconds: c.seconds, reason: 'Estorno de horas compensadas', scope: 'mes' }]));
   }
 
   const setRange = (d: number, i: number, p: Partial<TimeRange>) => setDraft((x) => ({ ...x, schedule: x.schedule.map((day, di) => (di === d ? day.map((r, ri) => (ri === i ? { ...r, ...p } : r)) : day)) }));
@@ -174,13 +194,22 @@ export function Settings({ app }: { app: AppApi }) {
         <button onClick={() => app.actions.run(() => repo.saveProfile({ ...profile, approverName: profile.approverName ?? '' }))}>Salvar percentual padrão</button>
         <h4>Extrato</h4>
         {movements.length === 0 ? <p className="muted small">Sem movimentações.</p> : <ul className="small">{movements.map((m, i) => <li key={i}>{m.seconds > 0 ? '+' : '−'}{fmtDur(Math.abs(m.seconds))} · {m.label}</li>)}</ul>}
+        {compensations.length > 0 && <>
+          <h4>Compensadas nas adicionais do mês</h4>
+          <ul className="small">{compensations.map((c) => (
+            <li key={c.date}>−{fmtDur(c.seconds)} · {fmtDate(c.date)}: {c.reason}
+              {!c.closed && <> <button className="link" onClick={() => undoCompensation(c)}>estornar</button></>}</li>
+          ))}</ul>
+        </>}
         <h4>Ajuste manual</h4>
+        <p className="muted small">Folga ou horas compensadas: use Débito. Sai primeiro do saldo do banco; o que faltar é abatido das horas adicionais do mês da data. O valor fixo não muda.</p>
         <div className="row">
           <label>Data<input type="date" value={adjDate} onChange={(e) => setAdjDate(e.target.value)} /></label>
           <label>Tipo<select value={adjSign} onChange={(e) => setAdjSign(Number(e.target.value) as 1 | -1)}><option value={1}>Crédito (+)</option><option value={-1}>Débito (−)</option></select></label>
           <label>Horas (h:mm)<input placeholder="2:30" value={adjHours} onChange={(e) => setAdjHours(e.target.value)} /></label>
         </div>
         <label className="highlight">Motivo (obrigatório)<input value={adjReason} onChange={(e) => setAdjReason(e.target.value)} /></label>
+        {preview && !preview.error && <p className="small">Vai sair: {planText(preview, adjDate)}.</p>}
         <button className="primary" disabled={adjBusy} onClick={addAdjustment}>{adjBusy ? 'Registrando…' : 'Registrar ajuste'}</button>
         {adjMsg && <p className={adjMsg.ok ? 'info' : 'error'} role={adjMsg.ok ? 'status' : 'alert'}>{adjMsg.text}</p>}
         <p className="muted small">Ajustes não podem ser editados: para corrigir, registre outro de sinal contrário. Créditos manuais usam o valor da hora vigente na data.</p>
@@ -196,7 +225,7 @@ export function Settings({ app }: { app: AppApi }) {
         <label>Cópia (CC), separados por vírgula<input type="text" inputMode="email" autoComplete="off" spellCheck={false} value={profile.ccEmails ?? ''} onChange={(e) => setProfile({ ...profile, ccEmails: e.target.value })} /></label>
         <label>Assunto do e-mail<input value={profile.emailSubject || DEFAULT_SUBJECT} onChange={(e) => setProfile({ ...profile, emailSubject: e.target.value })} /></label>
         <label>Texto do e-mail<textarea rows={10} value={profile.emailBody || DEFAULT_BODY} onChange={(e) => setProfile({ ...profile, emailBody: e.target.value })} /></label>
-        <p className="muted small">Campos disponíveis: {'{mes} {profissional} {cliente} {aprovador} {horas_regulares} {horas_adicionais} {horas_decimais} {horas_pagas} {percentual} {horas_banco} {saldo_banco} {link}'}. O envio para aprovação não mostra valores em R$: linhas com {'{valor_adicionais} {valor_fixo} {total}'} são retiradas automaticamente.</p>
+        <p className="muted small">Campos disponíveis: {'{mes} {profissional} {cliente} {aprovador} {horas_regulares} {horas_adicionais} {horas_decimais} {horas_compensadas} {horas_pagas} {percentual} {horas_banco} {saldo_banco} {link}'}. O envio para aprovação não mostra valores em R$: linhas com {'{valor_adicionais} {valor_fixo} {total}'} são retiradas automaticamente.</p>
         <button onClick={() => app.actions.run(() => repo.saveProfile({ ...profile, approverName: profile.approverName ?? '' }))}>Salvar aprovação</button>
       </section>
 
@@ -286,6 +315,13 @@ export function Settings({ app }: { app: AppApi }) {
       {showAudit && <AuditDialog tz={tz} onClose={() => setShowAudit(false)} />}
     </div>
   );
+}
+
+function planText(p: DebitPlan, date: string): string {
+  return [
+    p.bankSeconds > 0 && `${fmtDur(p.bankSeconds)} do banco de horas`,
+    p.monthSeconds > 0 && `${fmtDur(p.monthSeconds)} das adicionais de ${monthLabel(monthOf(date))}`,
+  ].filter(Boolean).join(' e ');
 }
 
 function ruleText(v: SettingsVersion): string {

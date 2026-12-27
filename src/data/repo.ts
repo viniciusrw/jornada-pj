@@ -126,7 +126,8 @@ export interface Repo {
   deleteSettings(id: string): Promise<void>;
   saveProfile(p: Profile): Promise<void>;
   closeMonth(month: string, snapshot: MonthSnapshot, bank: ClosureBank): Promise<void>;
-  addBankAdjustment(a: BankAdjustment): Promise<void>;
+  /** Grava todos os lançamentos ou nenhum. */
+  addBankAdjustments(list: BankAdjustment[]): Promise<void>;
   reopenMonth(month: string, reason: string): Promise<void>;
   audit(): Promise<AuditEntry[]>;
 

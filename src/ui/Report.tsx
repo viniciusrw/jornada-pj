@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import type { AppApi } from '../state/useApp';
 import { useNow } from '../state/useApp';
 import { buildReport, fmtDate, hhmm, reportToCsv } from '../domain/report';
-import { applyBank, deductAvailable, lotsBefore, monthShortfall, sumLots, validateChoice } from '../domain/bank';
+import { applyBank, deductAvailable, lotsBefore, monthCompensations, monthShortfall, paidPart, sumLots, validateChoice } from '../domain/bank';
 import { classifyAll } from '../domain/calc';
 import { fmtDecimalHours, fmtDuration, fmtMoney } from '../domain/format';
 import { closedBankMonths } from '../state/bank';
@@ -51,15 +51,18 @@ export function Report({ app }: { app: AppApi }) {
   const lots = useMemo(() => lotsBefore(closedBankMonths(app.data, month), app.data?.bankAdjustments ?? [], app.versions, month), [app.data, app.versions, month]);
   const available = sumLots(lots);
   const base = useMemo(() => buildReport(month, app.sessions, app.versions, profile), [month, app.sessions, app.versions, profile]);
-  const shortfall = useMemo(() => monthShortfall(base.summary, app.versions), [base, app.versions]);
+  const shortfall = useMemo(() => monthShortfall(base.summary, app.versions, app.data?.bankAdjustments), [base, app.versions, app.data]);
   // horas que irão ao banco neste mês (mesma conta de applyBank), para saber quanto dá para abater
-  const creditPreview = base.summary.additionalSeconds - Number((2n * BigInt(base.summary.additionalSeconds) * BigInt(Math.round((Number.isFinite(paidPercent) ? paidPercent : 100) * 1000)) + 100_000n) / 200_000n);
+  const compensations = useMemo(() => monthCompensations(month, app.data?.bankAdjustments ?? []), [month, app.data]);
+  const compensated = compensations.reduce((a, c) => a + c.seconds, 0);
+  const netAdditional = Math.max(0, base.summary.additionalSeconds - compensated);
+  const creditPreview = netAdditional - paidPart(netAdditional, Number.isFinite(paidPercent) ? paidPercent : 100);
   const deductMax = deductAvailable(available, redeemSeconds ?? 0, Math.max(0, creditPreview));
   const deductDefault = Math.min(shortfall.seconds, deductMax);
   const deductSeconds = deductText == null ? deductDefault : parseDuration(deductText);
   const choiceError = redeemSeconds == null ? 'Horas resgatadas inválidas (use 2:30 ou 2,5).'
     : deductSeconds == null ? 'Horas a abater inválidas (use 2:30 ou 2,5).'
-    : validateChoice({ paidPercent, redeemSeconds, deductSeconds }, available, Math.max(0, creditPreview));
+    : validateChoice({ paidPercent, redeemSeconds, deductSeconds, compensations }, available, Math.max(0, creditPreview), base.summary.additionalSeconds);
 
   const report = useMemo(() => {
     if (closed && closure?.snapshot) {
@@ -68,9 +71,9 @@ export function Report({ app }: { app: AppApi }) {
     }
     if (choiceError) return base;
     const segs = classifyAll(app.sessions, app.versions);
-    const bank = applyBank(base.summary, segs, app.versions, { paidPercent, redeemSeconds: redeemSeconds ?? 0, deductSeconds: deductSeconds ?? 0 }, lots);
+    const bank = applyBank(base.summary, segs, app.versions, { paidPercent, redeemSeconds: redeemSeconds ?? 0, deductSeconds: deductSeconds ?? 0, compensations }, lots);
     return { ...base, bank };
-  }, [closed, closure, month, base, app.sessions, app.versions, paidPercent, redeemSeconds, deductSeconds, lots, choiceError]);
+  }, [closed, closure, month, base, app.sessions, app.versions, paidPercent, redeemSeconds, deductSeconds, compensations, lots, choiceError]);
 
   const lastDay = `${month}-${String(new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate()).padStart(2, '0')}`;
   const today = localDate(now, tz);
@@ -144,6 +147,7 @@ export function Report({ app }: { app: AppApi }) {
         <section className="card no-print closing">
           <h3>Fechamento do mês</h3>
           <p>Horas adicionais apuradas: <strong>{fmtDuration(report.summary.additionalSeconds)}</strong> ({fmtDecimalHours(report.summary.additionalSeconds)} h) · valor integral {fmtMoney(report.summary.additionalCents)}</p>
+          {compensated > 0 && <p>Horas compensadas: <strong>−{fmtDuration(compensated)}</strong> ({compensations.map((c) => fmtDate(c.date).slice(0, 5)).join(', ')}) · restam <strong>{fmtDuration(netAdditional)}</strong> para pagar ou guardar</p>}
           <div className="row">
             <label>Percentual pago neste mês (%)<input inputMode="decimal" value={pctText ?? String(defaultPct)} onChange={(e) => setPctText(e.target.value)} /></label>
             <label>Resgatar do banco (h:mm) · saldo {fmtDuration(available)}<input placeholder="0:00" value={redeemText} onChange={(e) => setRedeemText(e.target.value)} disabled={available === 0} /></label>

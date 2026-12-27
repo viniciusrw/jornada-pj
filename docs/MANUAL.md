@@ -20,6 +20,7 @@ No topo da tela ficam o indicador de sincronização e o botão **Sair**, que en
 - **Atividade adicional:** um registro lançado como atividade adicional primeiro completa as 8h do dia. Só o que passar disso vira extra. Exemplo: 6h de jornada e 3h de atividade adicional à noite ficam 8h regulares e 1h adicional.
 - **Fim de semana e feriado:** todo o tempo trabalhado é adicional. Feriados nacionais são abonados.
 - **Dia com menos de 8h:** nunca reduz o seu pagamento. No fechamento, se houver saldo no banco de horas, a falta pode ser abatida do banco.
+- **Horas compensadas:** folga combinada com o cliente. Sai do saldo do banco de horas ou, sem saldo, das horas adicionais do mês. O valor fixo não muda.
 - **Pausas:** almoço e outras pausas não contam como trabalho.
 - **Valor da hora adicional:** valor fixo mensal ÷ divisor (por padrão R$ 16.000 ÷ 168). O cálculo usa precisão total e só arredonda o valor final.
 - **Fuso horário:** America/Sao_Paulo. Um registro que passa da meia-noite é dividido entre os dois dias.
@@ -102,10 +103,10 @@ O aprovador vê as horas regulares, as horas adicionais e o banco de horas em ho
 
 O fechamento fica disponível a partir do último dia do mês. Antes disso, os números são só uma prévia.
 
-1. Confira as **Horas adicionais apuradas**.
+1. Confira as **Horas adicionais apuradas**. Se houve horas compensadas no mês, elas já aparecem descontadas.
 2. Em **Percentual pago neste mês (%)**, informe quanto das horas adicionais será pago agora. O restante vai para o banco de horas. Exemplo: 10h adicionais com 50% pago dá 5h pagas e 5h no banco.
 3. Se quiser receber horas guardadas, informe em **Resgatar do banco (h:mm)**. As horas mais antigas são usadas primeiro, cada uma pelo valor da hora do mês em que foi guardada.
-4. Se houve dias trabalhados com menos de 8h, o app mostra quanto faltou. O campo **Abater do banco** já vem com o menor valor entre a falta e o saldo, e você pode alterar. Sem saldo, nada é abatido. A falta nunca reduz o valor pago.
+4. Se houve dias trabalhados com menos de 8h, o app mostra quanto faltou. O campo **Abater do banco** já vem com o menor valor entre a falta e o saldo, e você pode alterar. Sem saldo, nada é abatido. Dias já lançados como compensados não entram de novo. A falta nunca reduz o valor pago.
 5. Confira o resumo: horas pagas, horas para o banco, faltas abatidas, saldo do banco e total previsto.
 6. Marque **Conferi o total de horas adicionais** e toque em **Fechar mês**.
 
@@ -166,10 +167,18 @@ Use a seleção de ano para conferir a lista de feriados de cada ano.
 - **Extrato:** lista créditos de fechamento, resgates, faltas abatidas e ajustes.
 - **Ajuste manual:** para acertos combinados com o cliente. Informe a data, se é crédito ou débito, as horas (h:mm) e o motivo, e toque em **Registrar ajuste**. O saldo nunca pode ficar negativo. Ajustes não podem ser editados: para corrigir, registre outro com sinal contrário.
 
+#### Lançar horas compensadas
+
+1. Em **Ajuste manual**, informe a data da folga e escolha **Débito**.
+2. Preencha as horas e o motivo, por exemplo "Compensado Natal". O app mostra de onde as horas vão sair.
+3. Toque em **Registrar ajuste**.
+
+As horas saem primeiro do saldo do banco. O que faltar é abatido das horas adicionais do mês da data, antes do percentual pago. Exemplo: 10h adicionais com 4h compensadas deixam 6h para pagar ou guardar. Se não houver horas suficientes, o app avisa e não registra. Para desfazer, use **estornar** na lista de compensadas enquanto o mês estiver aberto.
+
 ### Aprovação do relatório mensal
 
 1. Informe **Nome do aprovador**, **E-mail do aprovador** e, se quiser, **Cópia (CC)**, separados por vírgula.
-2. Personalize, se quiser, o **Assunto do e-mail** e o **Texto do e-mail**. Os campos entre chaves são preenchidos automaticamente: {mes}, {profissional}, {cliente}, {aprovador}, {horas_regulares}, {horas_adicionais}, {horas_decimais}, {horas_pagas}, {percentual}, {horas_banco}, {saldo_banco} e {link}.
+2. Personalize, se quiser, o **Assunto do e-mail** e o **Texto do e-mail**. Os campos entre chaves são preenchidos automaticamente: {mes}, {profissional}, {cliente}, {aprovador}, {horas_regulares}, {horas_adicionais}, {horas_decimais}, {horas_compensadas}, {horas_pagas}, {percentual}, {horas_banco}, {saldo_banco} e {link}.
 3. Toque em **Salvar aprovação**.
 
 Linhas do texto com campos de valor em R$ ({valor_adicionais}, {valor_fixo}, {total}) são retiradas automaticamente do envio ao aprovador.

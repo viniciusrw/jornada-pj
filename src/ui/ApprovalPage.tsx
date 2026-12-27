@@ -47,6 +47,7 @@ export function ApprovalPage({ token, preview }: { token: string; preview?: Mont
       <section className="card no-print">
         <p><strong>{report.profile.professionalName || 'Profissional'}</strong>{report.profile.clientName ? ` · ${report.profile.clientName}` : ''} · <span >{report.monthLabel}</span></p>
         <p>Horas regulares: <strong>{fmtDuration(report.summary.regularSeconds)}</strong> · Horas adicionais: <strong>{fmtDuration(report.summary.additionalSeconds)}</strong> ({fmtDecimalHours(report.summary.additionalSeconds)} h)
+          {!!report.bank?.compensatedSeconds && <><br />Horas compensadas: <strong>{fmtDuration(report.bank.compensatedSeconds)}</strong></>}
           {report.bank && <><br />Horas para o banco: <strong>{fmtDuration(report.bank.creditSeconds)}</strong> · Saldo do banco de horas: <strong>{fmtDuration(report.bank.balanceAfter)}</strong></>}</p>
         <p className="muted small">{preview ? 'Simulação: data do envio aparece aqui.' : <>Enviado em {fmtDate(localDate(data.sentAt, TZ))} {hhmm(data.sentAt, TZ)}.</>}</p>
         {data.status === 'pendente' ? (

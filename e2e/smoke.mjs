@@ -200,7 +200,7 @@ await page.getByLabel('Tipo').selectOption('-1');
 await page.getByLabel('Horas (h:mm)').fill('1:00');
 await page.getByLabel('Motivo (obrigatório)').fill('folga');
 await page.getByRole('button', { name: 'Registrar ajuste' }).click();
-await page.getByText(/Não foi registrado: .*ficaria negativo/).waitFor(); step('débito acima do saldo bloqueado, com aviso ao lado do botão');
+await page.getByText(/Não foi registrado: .*está fechado/).waitFor(); step('débito acima do saldo bloqueado, com aviso ao lado do botão');
 await page.getByLabel('Tipo').selectOption('1');
 await page.getByLabel('Horas (h:mm)').fill('1:30');
 await page.getByLabel('Motivo (obrigatório)').fill('Saldo anterior ao app');
@@ -239,6 +239,57 @@ step('Esc fecha janelas; aba aberta continua após recarregar');
 if (await page.locator('.version.vigente').getByRole('button', { name: 'excluir' }).isEnabled()) throw new Error('única vigência excluível');
 await page.screenshot({ path: process.env.SHOT || '/tmp/ajustes.png', fullPage: true });
 await ap.screenshot({ path: '/tmp/aprovacao.png', fullPage: false });
+
+// horas compensadas sem saldo no banco: abatem das adicionais do mês
+{
+  const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const p = await c2.newPage();
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('dialog', (d) => d.accept());
+  await p.clock.install({ time: new Date('2026-12-27T13:00:00Z') });
+  await p.goto(URL);
+  const tab = (n) => p.locator('nav.tabs').getByRole('button', { name: n }).click();
+  await tab(/Histórico/);
+  for (const [day, a, b] of [[12, '08:00', '18:00'], [24, '08:00', '12:00']]) {
+    await p.locator('.cal-day', { hasText: new RegExp('^' + day) }).first().click();
+    await p.getByRole('button', { name: '+ Jornada' }).click();
+    await p.getByRole('button', { name: 'remover' }).click();
+    const dt = p.locator('.modal input[type="datetime-local"]');
+    await dt.nth(0).fill(`2026-12-${day}T${a}`); await dt.nth(1).fill(`2026-12-${day}T${b}`);
+    await p.getByPlaceholder('Ex.: esqueci de registrar a saída').fill('teste');
+    await p.getByRole('button', { name: 'Salvar' }).click();
+    await p.locator('.modal').waitFor({ state: 'detached' });
+  }
+  await tab(/Ajustes/);
+  const bank = p.locator('section', { has: p.getByRole('heading', { name: 'Banco de horas', exact: true }) });
+  const debit = async (h) => {
+    await bank.getByLabel('Data').fill('2026-12-24'); await bank.getByLabel('Tipo').selectOption('-1');
+    await bank.getByLabel('Horas (h:mm)').fill(h); await bank.getByLabel('Motivo (obrigatório)').fill('Compensado Natal');
+  };
+  await debit('11:00');
+  await bank.getByRole('button', { name: 'Registrar ajuste' }).click();
+  await p.getByText(/Não há horas suficientes/).waitFor();
+  await debit('04:00');
+  await p.getByText('Vai sair: 4h00 das adicionais de Dezembro de 2026.').waitFor();
+  await bank.getByRole('button', { name: 'Registrar ajuste' }).click();
+  await p.getByText('Ajuste registrado: −4h00').waitFor();
+  await p.getByText('Saldo atual: 0h00').waitFor();
+  if (process.env.COMP_SHOT) await bank.screenshot({ path: process.env.COMP_SHOT + '-ajustes.png' });
+  await tab(/Hoje/);
+  await p.getByText('10h00 − 4h00 compensadas').waitFor();
+  await tab(/Relatório/);
+  await p.getByText('para pagar ou guardar').waitFor();
+  const t = await p.locator('body').innerText();
+  if (!t.includes('16.571,43')) throw new Error('total com compensadas: ' + t);
+  if (await p.locator('.shortfall').count()) throw new Error('falta de 24/12 sugerida em dobro');
+  if (process.env.COMP_SHOT) await p.locator('section.closing').screenshot({ path: process.env.COMP_SHOT + '-fechamento.png' });
+  await tab(/Ajustes/);
+  await p.getByRole('button', { name: 'estornar' }).click();
+  await p.getByRole('button', { name: 'estornar' }).waitFor({ state: 'detached' });
+  await tab(/Relatório/);
+  await p.locator('.shortfall').waitFor();
+  step('24/12: 4h compensadas abatem das adicionais (R$ 16.571,43), sem dobrar a falta; estorno desfaz');
+}
 
 if (errors.length) throw new Error('Erros JS: ' + errors.join('\n'));
 await browser.close();

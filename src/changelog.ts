@@ -2,6 +2,11 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const CHANGELOG: Release[] = [
+  { version: '1.10.0', date: '2026-12-26', items: [
+    'Horas compensadas sem saldo no banco: o débito em Ajustes → Banco de horas agora abate das horas adicionais do mês. Se houver saldo, ele é usado primeiro.',
+    'As compensadas aparecem na tela Hoje, no fechamento, no relatório e na aprovação, e podem ser estornadas enquanto o mês estiver aberto.',
+    'Falta de carga em um dia já compensado não é sugerida de novo no fechamento.',
+  ] },
   { version: '1.9.2', date: '2026-12-15', items: [
     'Banco de horas: o resultado do ajuste manual (registrado ou o motivo do erro) aparece logo abaixo do botão.',
     'Campos de horas aceitam também 12h, 12:30h, 2h30min e 45min.',

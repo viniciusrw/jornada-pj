@@ -52,7 +52,7 @@ Proteções no banco (valem mesmo com PC e celular abertos ao mesmo tempo):
 ## Configuração (uma vez)
 
 1. Crie um projeto no [Supabase](https://supabase.com) (região São Paulo).
-2. No **SQL Editor**, cole e execute `supabase/migrations/001_init.sql` depois `002_aprovacao.sql`, `003_banco_horas.sql`, `004_vigencias.sql` e `005_carga_diaria.sql` (podem ser executados de novo sem problemas).
+2. No **SQL Editor**, cole e execute `supabase/migrations/001_init.sql` depois `002_aprovacao.sql`, `003_banco_horas.sql`, `004_vigencias.sql`, `005_carga_diaria.sql` e `006_compensacao_mes.sql` (podem ser executados de novo sem problemas).
 3. Em **Authentication → Sign In / Providers → Email**, mantenha o e-mail habilitado. Se quiser pular a confirmação
    por e-mail no primeiro acesso, desative "Confirm email"; depois de criar sua conta, desative também
    "Allow new users to sign up" para que ninguém mais crie conta.

@@ -56,7 +56,7 @@ export class SupabaseRepo implements Repo {
       this.sb.from('bank_adjustments').select('*').order('adj_date'),
     ]);
     const bankAdjustments: BankAdjustment[] = adj.error ? [] : (adj.data || []).map((r) => ({
-      id: r.id, date: r.adj_date, seconds: r.seconds, reason: r.reason, rate: r.rate_num ? { num: r.rate_num, den: r.rate_den } : null,
+      id: r.id, date: r.adj_date, seconds: r.seconds, reason: r.reason, rate: r.rate_num ? { num: r.rate_num, den: r.rate_den } : null, scope: r.scope ?? 'banco',
     }));
     for (const r of [sess, brk, set, prof, clo]) if (r.error) friendly(r.error);
     // aprovação é opcional (migração 002): sem a tabela, o restante do app continua funcionando
@@ -217,8 +217,16 @@ export class SupabaseRepo implements Repo {
     }
     if (error) friendly(error);
   }
-  async addBankAdjustment(a: BankAdjustment) {
-    const { error } = await this.sb.from('bank_adjustments').insert({ adj_date: a.date, seconds: a.seconds, reason: a.reason, rate_num: a.rate?.num ?? null, rate_den: a.rate?.den ?? null });
+  async addBankAdjustments(list: BankAdjustment[]) {
+    // a coluna scope só existe a partir da migração 006; ajustes comuns do banco funcionam sem ela
+    const usesMonth = list.some((a) => a.scope === 'mes');
+    const { error } = await this.sb.from('bank_adjustments').insert(list.map((a) => ({
+      adj_date: a.date, seconds: a.seconds, reason: a.reason, rate_num: a.rate?.num ?? null, rate_den: a.rate?.den ?? null,
+      ...(usesMonth ? { scope: a.scope ?? 'banco' } : {}),
+    })));
+    if (error && usesMonth && (error.code === 'PGRST204' || error.code === '42703') && /scope/.test(error.message)) {
+      throw new RepoError('Para compensar nas horas do mês, rode a migração 006_compensacao_mes.sql no Supabase.');
+    }
     if (error) friendly(error);
   }
   async reopenMonth(month: string, reason: string) {
