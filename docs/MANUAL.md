@@ -91,6 +91,8 @@ Mostra o relatório do mês, com registros por dia, períodos adicionais e totai
 - **Imprimir** imprime o relatório.
 - **Simular aprovação** mostra o que o aprovador vai receber, sem fechar o mês e sem enviar nada.
 
+A seção **Banco de horas gozado** lista cada data de folga ou compensação do mês, com as horas, a origem (saldo do banco, adicionais do mês ou falta abatida) e o motivo. Ela aparece quando há horas gozadas no mês e também vai para o aprovador, com o motivo que você escreveu.
+
 ### Simular a aprovação
 
 1. Toque em **Simular aprovação**.
