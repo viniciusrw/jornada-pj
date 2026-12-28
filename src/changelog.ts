@@ -2,6 +2,11 @@
 export interface Release { version: string; date: string; items: string[] }
 
 export const CHANGELOG: Release[] = [
+  { version: '1.11.0', date: '2026-12-27', items: [
+    'O relatório lista as datas em que o banco de horas foi gozado, com horas, origem e motivo: na tela, no PDF, no CSV e na página de aprovação.',
+    'O saldo mostrado no fechamento já desconta as folgas lançadas no próprio mês.',
+    'PDF: corrigido um símbolo estranho na linha do saldo do banco de horas.',
+  ] },
   { version: '1.10.0', date: '2026-12-26', items: [
     'Horas compensadas sem saldo no banco: o débito em Ajustes → Banco de horas agora abate das horas adicionais do mês. Se houver saldo, ele é usado primeiro.',
     'As compensadas aparecem na tela Hoje, no fechamento, no relatório e na aprovação, e podem ser estornadas enquanto o mês estiver aberto.',

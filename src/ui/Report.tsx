@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import type { AppApi } from '../state/useApp';
 import { useNow } from '../state/useApp';
 import { buildReport, fmtDate, hhmm, reportToCsv } from '../domain/report';
-import { applyBank, deductAvailable, lotsBefore, monthCompensations, monthShortfall, paidPart, sumLots, validateChoice } from '../domain/bank';
+import { applyBank, bankUsage, deductAvailable, lotsAtClosing, monthCompensations, monthShortfall, paidPart, sumLots, validateChoice } from '../domain/bank';
 import { classifyAll } from '../domain/calc';
 import { fmtDecimalHours, fmtDuration, fmtMoney } from '../domain/format';
 import { closedBankMonths } from '../state/bank';
@@ -48,7 +48,7 @@ export function Report({ app }: { app: AppApi }) {
   const defaultPct = profile.defaultPaidPercent ?? 100;
   const paidPercent = pctText == null ? defaultPct : Number(pctText.replace(',', '.'));
   const redeemSeconds = parseDuration(redeemText);
-  const lots = useMemo(() => lotsBefore(closedBankMonths(app.data, month), app.data?.bankAdjustments ?? [], app.versions, month), [app.data, app.versions, month]);
+  const lots = useMemo(() => lotsAtClosing(closedBankMonths(app.data, month), app.data?.bankAdjustments ?? [], app.versions, month), [app.data, app.versions, month]);
   const available = sumLots(lots);
   const base = useMemo(() => buildReport(month, app.sessions, app.versions, profile), [month, app.sessions, app.versions, profile]);
   const shortfall = useMemo(() => monthShortfall(base.summary, app.versions, app.data?.bankAdjustments), [base, app.versions, app.data]);
@@ -72,8 +72,8 @@ export function Report({ app }: { app: AppApi }) {
     if (choiceError) return base;
     const segs = classifyAll(app.sessions, app.versions);
     const bank = applyBank(base.summary, segs, app.versions, { paidPercent, redeemSeconds: redeemSeconds ?? 0, deductSeconds: deductSeconds ?? 0, compensations }, lots);
-    return { ...base, bank };
-  }, [closed, closure, month, base, app.sessions, app.versions, paidPercent, redeemSeconds, deductSeconds, compensations, lots, choiceError]);
+    return { ...base, bank: { ...bank, usage: bankUsage(month, app.data?.bankAdjustments ?? [], shortfall.days, bank.deductSeconds) } };
+  }, [closed, closure, month, base, app.sessions, app.versions, paidPercent, redeemSeconds, deductSeconds, compensations, lots, choiceError, shortfall, app.data]);
 
   const lastDay = `${month}-${String(new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate()).padStart(2, '0')}`;
   const today = localDate(now, tz);

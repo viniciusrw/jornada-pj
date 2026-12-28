@@ -1,7 +1,7 @@
 import type { Segment, SettingsVersion, WorkSession } from './types';
 import { classifyAll, hourlyRateExact, isIncomplete, settingsFor, summarizeMonth } from './calc';
 import type { MonthSummary } from './calc';
-import type { BankResult } from './bank';
+import type { BankResult, BankUsage } from './bank';
 import { localDate, localParts, pad, monthOf } from './time';
 import { fmtDecimalHours, fmtDuration, fmtMoney, fmtRate } from './format';
 
@@ -140,6 +140,12 @@ export function reportToCsv(r: MonthReport, opts: { hoursOnly?: boolean } = {}):
   L.push(['Períodos adicionais']);
   L.push(['Data', 'Início', 'Fim', 'Duração (h:mm)', 'Horas decimais', 'Observações']);
   for (const p of r.additionalPeriods) L.push([fmtDate(p.date), hhmm(p.start, tz), hhmm(p.end, tz), fmtDuration(p.seconds), fmtDecimalHours(p.seconds), p.note]);
+  const usage = usageRows(r);
+  if (usage.length) {
+    L.push([]);
+    L.push([USAGE_TITLE]);
+    L.push(USAGE_HEAD, ...usage);
+  }
   L.push([]);
   L.push(['Total de horas regulares', fmtDuration(r.summary.regularSeconds)]);
   L.push(['Total de horas adicionais apuradas', fmtDuration(r.summary.additionalSeconds), fmtDecimalHours(r.summary.additionalSeconds) + ' h']);
@@ -160,6 +166,16 @@ export function paidTotals(r: MonthReport): { additionalCents: number; totalCent
   return r.bank ? { additionalCents: r.bank.additionalPaidCents, totalCents: r.bank.totalCents } : { additionalCents: r.summary.additionalCents, totalCents: r.summary.totalCents };
 }
 
+export const USAGE_TITLE = 'Banco de horas gozado';
+export const USAGE_HEAD = ['Data', 'Dia', 'Horas', 'Origem', 'Motivo'];
+const USAGE_SOURCE = { banco: 'Saldo do banco', mes: 'Adicionais do mês', falta: 'Falta abatida do banco' } as const;
+
+/** Uma linha por data em que o banco de horas foi gozado, na ordem de USAGE_HEAD (tela, PDF e CSV). */
+export function usageRows(r: MonthReport): string[][] {
+  const list: BankUsage[] = r.bank?.usage ?? (r.bank?.compensations ?? []).map((c) => ({ ...c, source: 'mes', reason: '' }));
+  return list.map((u) => [fmtDate(u.date), WD[new Date(u.date + 'T12:00:00Z').getUTCDay()], fmtDuration(u.seconds), USAGE_SOURCE[u.source], u.reason]);
+}
+
 /** Linhas descritivas do banco de horas para relatório/CSV/PDF (vazio quando 100% pago e sem banco). */
 export function bankLines(r: MonthReport, opts: { hoursOnly?: boolean } = {}): Array<[string, string]> {
   const money = !opts.hoursOnly;
@@ -177,6 +193,6 @@ export function bankLines(r: MonthReport, opts: { hoursOnly?: boolean } = {}): A
   const origins = b.redeemPieces.map((p) => `${fmtDuration(p.seconds)} de ${p.origin.length === 7 ? monthLabel(p.origin) : fmtDate(p.origin)}`).join('; ');
   if (b.redeemSeconds > 0) out.push(['Horas resgatadas do banco', money ? `${fmtDuration(b.redeemSeconds)} · ${fmtMoney(b.redeemCents)} (${origins}, valor do mês de origem)` : `${fmtDuration(b.redeemSeconds)} (${origins})`]);
   if ((b.deductSeconds ?? 0) > 0) out.push(['Faltas da carga diária abatidas do banco', money ? `${fmtDuration(b.deductSeconds)} (não altera o valor pago)` : fmtDuration(b.deductSeconds)]);
-  out.push(['Saldo do banco de horas', `${fmtDuration(b.balanceBefore)} antes → ${fmtDuration(b.balanceAfter)} depois`]);
+  out.push(['Saldo do banco de horas', `${fmtDuration(b.balanceBefore)} antes e ${fmtDuration(b.balanceAfter)} depois`]);
   return out;
 }

@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { MonthReport } from '../domain/report';
-import { bankLines, fmtDate, hhmm, hhmmRef, paidTotals } from '../domain/report';
+import { bankLines, fmtDate, hhmm, hhmmRef, paidTotals, USAGE_HEAD, USAGE_TITLE, usageRows } from '../domain/report';
 import { fmtDecimalHours, fmtDuration, fmtMoney, fmtRate } from '../domain/format';
 import { localDate } from '../domain/time';
 
@@ -62,6 +62,14 @@ export function reportToPdf(r: MonthReport, extra?: { approvalLine?: string; hou
     head: [['Data', 'Período', 'Duração', 'Horas dec.', 'Observações']],
     body: r.additionalPeriods.length ? r.additionalPeriods.map((p) => [fmtDate(p.date).slice(0, 5), `${hhmm(p.start, tz)}–${hhmm(p.end, tz)}`, fmtDuration(p.seconds), fmtDecimalHours(p.seconds), p.note]) : [['Nenhum período adicional', '', '', '', '']],
   });
+  const usage = usageRows(r);
+  if (usage.length) {
+    doc.setFontSize(11); doc.text(USAGE_TITLE, 14, y());
+    autoTable(doc, {
+      startY: y() + 2, styles: { fontSize: 7.5, cellPadding: 1 }, headStyles: { fillColor: [31, 111, 235] },
+      columnStyles: { 4: { cellWidth: 80 } }, head: [USAGE_HEAD], body: usage,
+    });
+  }
   doc.setFontSize(11); doc.text('Totais', 14, y());
   autoTable(doc, {
     startY: y() + 2, theme: 'plain', styles: { fontSize: 9.5, cellPadding: 1 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 60 } },

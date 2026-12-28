@@ -1,5 +1,5 @@
 import type { MonthReport } from '../domain/report';
-import { bankLines, paidTotals } from '../domain/report';
+import { bankLines, paidTotals, USAGE_HEAD, USAGE_TITLE, usageRows } from '../domain/report';
 import { fmtDate, hhmm, hhmmRef } from '../domain/report';
 import { fmtDecimalHours, fmtDuration, fmtMoney, fmtRate } from '../domain/format';
 import { localDate } from '../domain/time';
@@ -10,6 +10,7 @@ export function ReportView({ report, hoursOnly }: { report: MonthReport; hoursOn
   const tz = report.tz;
   const s = report.summary;
   const cfg = report.settings;
+  const usage = usageRows(report);
   return (
     <article className="card print-area">
         <h2>Relatório de jornada · {report.monthLabel}</h2>
@@ -58,6 +59,14 @@ export function ReportView({ report, hoursOnly }: { report: MonthReport; hoursOn
             ))}</tbody>
           </table></div>
         )}
+
+        {usage.length > 0 && <>
+          <h3>{USAGE_TITLE}</h3>
+          <div className="table-wrap"><table className="grid-table usage-table">
+            <thead><tr>{USAGE_HEAD.map((h) => <th key={h}>{h}</th>)}</tr></thead>
+            <tbody>{usage.map((row, i) => <tr key={i}>{row.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>
+          </table></div>
+        </>}
 
         <h3>Totais</h3>
         <table className="kv"><tbody>

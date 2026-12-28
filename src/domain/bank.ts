@@ -22,6 +22,8 @@ export interface ClosedBankMonth { month: string; creditSeconds: number; redeemS
 export interface BankAdjustment { id?: string; date: string; seconds: number; reason: string; rate?: Rate | null; scope?: 'banco' | 'mes' }
 /** Horas compensadas num dia (positivas), já descontados os estornos. */
 export interface Compensation { date: string; seconds: number }
+/** Horas gozadas num dia: folga paga pelo saldo ('banco'), pelas adicionais do mês ('mes') ou falta abatida no fechamento ('falta'). */
+export interface BankUsage extends Compensation { source: 'banco' | 'mes' | 'falta'; reason: string }
 
 export interface Lot { origin: string; seconds: number; rate: Rate }
 
@@ -32,6 +34,8 @@ export interface BankResult {
   /** Ausentes em fechamentos anteriores à v1.10.0 (= nenhuma). */
   compensatedSeconds?: number;
   compensations?: Compensation[];
+  /** Datas em que o banco de horas foi gozado (ausente em fechamentos anteriores à v1.11.0). */
+  usage?: BankUsage[];
   paidPercent: number;
   paidSeconds: number;
   creditSeconds: number;
@@ -95,9 +99,18 @@ function take(lots: Lot[], seconds: number): RedeemPiece[] {
 
 /** Lotes remanescentes antes do mês (ou após todos os eventos, se month omitido). */
 export function lotsBefore(closed: ClosedBankMonth[], adjustments: BankAdjustment[], versions: SettingsVersion[], month?: string): Lot[] {
+  return lotsUntil(closed, adjustments, versions, month && `${month}-01`);
+}
+
+/** Lotes disponíveis ao fechar o mês: já considera os ajustes lançados dentro dele. */
+export function lotsAtClosing(closed: ClosedBankMonth[], adjustments: BankAdjustment[], versions: SettingsVersion[], month: string): Lot[] {
+  return lotsUntil(closed, adjustments, versions, `${month}-98`);
+}
+
+function lotsUntil(closed: ClosedBankMonth[], adjustments: BankAdjustment[], versions: SettingsVersion[], end?: string): Lot[] {
   const lots: Lot[] = [];
   for (const e of events(closed, adjustments, versions)) {
-    if (month && e.key >= `${month}-01`) break;
+    if (end && e.key >= end) break;
     if (e.kind === 'lot') lots.push({ ...e.lot });
     else take(lots, e.seconds);
   }
@@ -184,6 +197,24 @@ export function monthShortfall(summary: MonthSummary, versions: SettingsVersion[
     if (quota > 0 && missing > 0) days.push({ date, quota, regular: d.regularSeconds, missing });
   }
   return { days, seconds: days.reduce((a, x) => a + x.missing, 0) };
+}
+
+/** Datas em que o banco de horas foi gozado no mês. As faltas são preenchidas em ordem de data até o total abatido. */
+export function bankUsage(month: string, adjustments: BankAdjustment[], shortDays: ShortDay[], deductSeconds: number): BankUsage[] {
+  const out: BankUsage[] = [];
+  for (const source of ['banco', 'mes'] as const) {
+    const own = adjustments.filter((a) => isBank(a) === (source === 'banco') && monthOf(a.date) === month);
+    for (const d of debitsByDay(own)) {
+      out.push({ ...d, source, reason: [...new Set(own.filter((a) => a.date === d.date && a.seconds < 0).map((a) => a.reason))].join('; ') });
+    }
+  }
+  let left = deductSeconds;
+  for (const d of shortDays) {
+    const seconds = Math.min(left, d.missing);
+    if (seconds > 0) out.push({ date: d.date, seconds, source: 'falta', reason: 'Dia com menos horas que a carga diária' });
+    left -= seconds;
+  }
+  return out.sort((x, y) => x.date.localeCompare(y.date));
 }
 
 /** Horas pagas no mês para um percentual (arredonda ao segundo). */

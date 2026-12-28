@@ -281,6 +281,16 @@ await ap.screenshot({ path: '/tmp/aprovacao.png', fullPage: false });
   await p.getByText('para pagar ou guardar').waitFor();
   const t = await p.locator('body').innerText();
   if (!t.includes('16.571,43')) throw new Error('total com compensadas: ' + t);
+  const used = await p.locator('.usage-table').innerText();
+  if (!/24\/12\/2026\s+quinta\s+4h00\s+Adicionais do mês\s+Compensado Natal/.test(used)) throw new Error('datas gozadas: ' + used);
+  if (process.env.COMP_SHOT) {
+    await p.locator('article.print-area').screenshot({ path: process.env.COMP_SHOT + '-relatorio.png' });
+    const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Exportar PDF' }).click()]);
+    await d.saveAs(process.env.COMP_SHOT + '.pdf');
+  }
+  await p.getByRole('button', { name: 'Simular aprovação' }).click();
+  await p.locator('.modal.simulate .usage-table', { hasText: '24/12/2026' }).waitFor();
+  await p.getByRole('button', { name: 'Fechar simulação' }).click();
   if (await p.locator('.shortfall').count()) throw new Error('falta de 24/12 sugerida em dobro');
   if (process.env.COMP_SHOT) await p.locator('section.closing').screenshot({ path: process.env.COMP_SHOT + '-fechamento.png' });
   await tab(/Ajustes/);
